@@ -1,0 +1,36 @@
+// Mensch aus Microsoft Rocketbox (MIT): Haltung setzen, Punkte ausrechnen, Schatten und Texturen packen.
+// node tools/build_human.mjs <ordner mit fbx+png> <three-paket> <projektordner>    braucht playwright-core, Chromium und ImageMagick
+import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import { execFileSync } from 'node:child_process'; import { chromium } from '/home/claudebox/n8n/node_modules/playwright-core/index.mjs';
+const [, , src, three, out] = process.argv, NAME = 'Female_Adult_05', T = 'f005';
+const srv = http.createServer((q, r) => { const u = decodeURI(q.url.split('?')[0]).replaceAll('..', ''); if (u === '/') { r.setHeader('content-type', 'text/html'); return r.end('<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</' + 'script>'); }
+  try { const b = fs.readFileSync(u.startsWith('/three/') ? three + u.slice(6) : src + u); r.setHeader('content-type', u.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(b); } catch { r.statusCode = 404; r.end(); } }).listen(0, '127.0.0.1');
+await new Promise(r => srv.on('listening', r));
+const b = await chromium.launch({ executablePath: os.homedir() + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome' }), p = await b.newPage(); await p.goto(`http://127.0.0.1:${srv.address().port}/`);
+const res = await p.evaluate(async NAME => {
+  const T = await import('three'), { FBXLoader } = await import('three/addons/loaders/FBXLoader.js'), o = await new FBXLoader().loadAsync(`/${NAME}.fbx`), B = {}; let m; o.traverse(x => { if (x.isSkinnedMesh) m = x; if (x.isBone) B[x.name.replace('Bip01_', '')] = x; });
+  const turn = (n, ax, deg) => { const x = B[n]; if (!x) throw Error(n); o.updateMatrixWorld(true); const P = x.parent.getWorldQuaternion(new T.Quaternion()), R = new T.Quaternion().setFromAxisAngle(new T.Vector3(...ax).normalize(), deg * Math.PI / 180); x.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); };
+  const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
+  // Ruhige Haltung: Arme hängen, Ellbogen leicht gebeugt, Blick nach oben zur Kamera
+  turn('L_UpperArm', Z, -40); turn('R_UpperArm', Z, 38); turn('L_UpperArm', X, 4); turn('R_UpperArm', X, 1); turn('L_Forearm', X, -9); turn('R_Forearm', X, -14); turn('L_Forearm', Z, -5); turn('R_Forearm', Z, 5); turn('L_Hand', Y, -50); turn('R_Hand', Y, 50); turn('L_Hand', Z, 4); turn('R_Hand', Z, -4);
+  for (const s of ['L', 'R']) for (const f of [1, 2, 3, 4]) for (const j of ['', '1', '2']) if (B[`${s}_Finger${f}${j}`]) turn(`${s}_Finger${f}${j}`, Z, (s === 'L' ? -1 : 1) * (6 + f * 2));
+  turn('Neck', X, -7); turn('Head', X, -9); turn('Head', Y, 5); turn('Spine1', Y, -3);
+  const bake = () => { o.updateMatrixWorld(true); m.skeleton.update(); const a = m.geometry.attributes.position, v = new T.Vector3(), r = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).toArray(r, i * 3); } return r; };
+  const A = bake(); turn('Spine1', X, -1); turn('L_Clavicle', Z, 1.6); turn('R_Clavicle', Z, -1.6); turn('Spine', Z, .7); turn('Head', Y, -7); turn('Head', X, 2); const C = bake();
+  const uv = m.geometry.attributes.uv, n = A.length / 3; let lo = 1e9, hi = -1e9; for (let i = 0; i < n; i++) { lo = Math.min(lo, A[i * 3 + 1]); hi = Math.max(hi, A[i * 3 + 1]); } const k = 1.7 / (hi - lo);
+  for (const q of [A, C]) for (let i = 0; i < n; i++) { q[i * 3] *= k; q[i * 3 + 1] = (q[i * 3 + 1] - lo) * k; q[i * 3 + 2] = (q[i * 3 + 2]) * k; }
+  // glatte Normalen über gleiche Orte
+  const N = new Map(), key = i => [0, 1, 2].map(c => Math.round(A[i * 3 + c] * 5e3)).join(), v = i => new T.Vector3(A[i * 3], A[i * 3 + 1], A[i * 3 + 2]);
+  const hair = new Uint8Array(n), U = new Float32Array(n * 2); let ur = [9, -9];
+  for (const g of m.geometry.groups) for (let i = g.start; i < g.start + g.count; i++) { hair[i] = g.materialIndex === 2; const a = uv.getX(i), b = 1 - uv.getY(i); ur = [Math.min(ur[0], a, b), Math.max(ur[1], a, b)]; U[i * 2] = (a + (g.materialIndex === 1)) / 2; U[i * 2 + 1] = (b + (g.materialIndex === 2)) / 2; }
+  for (let i = 0; i < n; i += 3) { const f = v(i + 1).sub(v(i)).cross(v(i + 2).sub(v(i))); for (let j = 0; j < 3; j++) { const s = hair[i] + key(i + j); N.has(s) ? N.get(s).add(f) : N.set(s, f.clone()); } }
+  const ids = new Map(), P = [], D = [], Q = [], W = [], I = [[], []]; for (let i = 0; i < n; i++) { const nn = N.get(hair[i] + key(i)).clone().normalize(), s = key(i) + '|' + Math.round(U[i * 2] * 65535) + '|' + Math.round(U[i * 2 + 1] * 65535) + '|' + hair[i]; let id = ids.get(s); if (id === undefined) { ids.set(s, id = P.length / 3); for (let c = 0; c < 3; c++) { P.push(Math.round(A[i * 3 + c] / 2 * 32767)); D.push(Math.round((C[i * 3 + c] - A[i * 3 + c]) * 32767 * 4)); Q.push(Math.round(nn.getComponent(c) * 127)); } W.push(Math.round(U[i * 2] * 65535), Math.round(U[i * 2 + 1] * 65535)); } I[hair[i]].push(id); }
+  // Schatten: Dreiecke entlang der Sonnenrichtung auf den Boden werfen; 3 m breites Bild
+  const sun = [.55, .75, .5], c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), to = i => { const y = A[i * 3 + 1]; return [(A[i * 3] - y * sun[0] / sun[1] + 2.2) / 3 * 512, (A[i * 3 + 2] - y * sun[2] / sun[1] + 2.2) / 3 * 512]; };
+  for (const [a, b, blur] of [[-1, .5, 1.5], [.5, 1.1, 2.5], [1.1, 9, 3.5]]) { const l = document.createElement('canvas'); l.width = l.height = 512; const h = l.getContext('2d'); h.beginPath(); for (let i = 0; i < n; i += 3) { const y = A[i * 3 + 1]; if (y < a - .04 || y > b + .04) continue; let q = [to(i), to(i + 1), to(i + 2)]; if ((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) < (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) q.reverse(); h.moveTo(...q[0]); h.lineTo(...q[1]); h.lineTo(...q[2]); h.closePath(); } h.fill(); g.filter = `blur(${blur}px)`; g.drawImage(l, 0, 0); }
+  const b64 = t => { const u = new Uint8Array(t.buffer); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+  return { ur, count: P.length / 3, max: Math.max(...P.map(Math.abs)), dmax: Math.max(...D.map(Math.abs)), split: I[0].length, geo: { p: b64(new Int16Array(P)), d: b64(new Int16Array(D)), n: b64(new Int8Array(Q)), u: b64(new Uint16Array(W)), i: b64(new Uint16Array([...I[0], ...I[1]])) }, shadow: c.toDataURL('image/png') };
+}, NAME);
+await b.close(); srv.close(); const { geo, shadow, ...info } = res; console.log(JSON.stringify(info));
+fs.writeFileSync(`${out}/data/human.json`, JSON.stringify(geo)); fs.writeFileSync(`${out}/textures/human_shadow.png`, Buffer.from(shadow.split(',')[1], 'base64'));
+const im = (kind, size, bg, dst, q) => execFileSync('magick', ['-size', `${size * 2}x${size * 2}`, `xc:${bg}`, ...['body', 'head'].flatMap((n, i) => ['(', `${src}/${T}_${n}_${kind}.png`, '-resize', `${size}x${size}!`, ')', '-geometry', `+${i * size}+0`, '-compose', 'Copy', '-composite']), ...(kind === 'color' ? ['(', `${src}/${T}_opacity_color.png`, '-resize', `${size}x${size}!`, ')', '-geometry', `+0+${size}`, '-compose', 'Copy', '-composite'] : []), '-strip', '-quality', q, dst]);
+im('color', 1024, 'none', `${out}/textures/human.webp`, '88'); im('normal', 1024, '#8080ff', `${out}/textures/human_normal.webp`, '85');

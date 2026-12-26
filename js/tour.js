@@ -2,7 +2,7 @@
 import { AU, LY, MPC, EDGE, GX, GY, GZ, add, mul } from './math.js';
 const gal = (a, b, c) => add(add(mul(GX, a), mul(GY, b)), mul(GZ, c));
 export const STOPS = [
-  { o: 'human', d: 7.5, noon: 1, rate: 1, h: 'Ein Mensch', t: 'Hier beginnt die Reise: ein Mensch, 1,70 Meter groß, auf dem Tempelhofer Feld in Berlin. Alles, was jetzt kommt, ist im selben Maßstab.' },
+  { o: 'human', d: 5.2, noon: 1, rate: 1, h: 'Ein Mensch', t: 'Hier beginnt die Reise: ein Mensch, 1,70 Meter groß, auf dem Tempelhofer Feld in Berlin. Alles, was jetzt kommt, ist im selben Maßstab.' },
   { o: 'human', d: 2600, noon: 1, rate: 1, h: 'Das Feld', t: 'Aus gut zwei Kilometern Höhe ist der Mensch schon nicht mehr zu sehen. Er steht genau in der Bildmitte.' },
   { o: 'human', d: 4.2e4, noon: 1, rate: 1, h: 'Eine Stadt', t: 'Mehr als dreieinhalb Millionen Menschen leben in Berlin. Vom einzelnen Haus ist kaum noch etwas zu erkennen.' },
   { o: 'human', d: 1.35e6, noon: 1, rate: 1, h: 'Ein Land', t: 'Gut 83 Millionen Menschen in Deutschland. Die Raumstation ISS umkreist die Erde in rund 400 Kilometern Höhe, also weit unter uns.' },
@@ -20,5 +20,5 @@ export const STOPS = [
   { o: 'virgo', d: 75 * MPC, toward: 'sun', rate: 1, h: 'Unsere kosmische Nachbarschaft', t: 'Jeder Punkt ist jetzt eine ganze Galaxie mit Milliarden Sternen. Die Milchstraße gehört zu Laniakea, einem Gebiet mit rund hunderttausend Galaxien und 500 Millionen Lichtjahren Ausdehnung.' },
   { o: 'sun', d: 3000 * MPC, dir: gal(.35, .93, .22), rate: 1, h: 'Das kosmische Netz', t: 'Galaxien sammeln sich in Fäden und Wänden, dazwischen liegen gewaltige Leerräume. Die Keile zeigen die Himmelsgebiete, die das SDSS-Teleskop vermessen hat. Der Rest ist genauso voll.' },
   { o: 'edge', d: EDGE * 2.7, dir: gal(.35, .9, .3), rate: 1, h: 'Der Rand des Beobachtbaren', t: '46,5 Milliarden Lichtjahre in jede Richtung. Darin liegen mindestens einige hundert Milliarden Galaxien. Diese Kugel ist rund 70 Trillionen Mal so breit wie die Erde, und das Universum geht dahinter weiter.' },
-  { o: 'human', d: 9, noon: 1, rate: 1, h: 'Und zurück', t: 'Unter all dem kennen wir nur einen Ort, an dem es Leben gibt. Und nur hier jemanden, der sich darüber wundern kann.' },
+  { o: 'human', d: 6.5, noon: 1, rate: 1, h: 'Und zurück', t: 'Unter all dem kennen wir nur einen Ort, an dem es Leben gibt. Und nur hier jemanden, der sich darüber wundern kann.' },
 ];
