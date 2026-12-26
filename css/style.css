@@ -24,7 +24,7 @@ header *{pointer-events:auto}nav{display:flex;gap:8px}#home{border:0;background:
 #labels b.us{color:var(--us);font-weight:750}
 #labels b.us::before{content:"";position:absolute;left:-11px;top:2px;width:22px;height:22px;border:1.5px solid var(--us);border-radius:50%}#labels b.us.near::before{display:none}#labels b.us{padding-left:18px}
 
-#ladder{position:fixed;left:14px;top:78px;bottom:226px;width:200px;pointer-events:none;z-index:2}
+#ladder{position:fixed;left:14px;top:78px;bottom:242px;width:200px;pointer-events:none;z-index:2}
 #scale{position:absolute;left:0;top:0;height:100%;width:28px;margin:0;writing-mode:vertical-lr;direction:rtl;appearance:none;background:none;pointer-events:auto;cursor:ns-resize}
 #scale::-webkit-slider-runnable-track{width:2px;background:var(--line)}#scale::-moz-range-track{width:2px;background:var(--line)}
 #scale::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-left:-10px;border-radius:50%;border:2px solid var(--us);background:#000}
@@ -75,7 +75,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog form{display:contents}dialog 
 .keys div{display:grid;grid-template-columns:180px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}.keys dt{font-weight:700}#src{padding-left:18px;font-size:15px}#src li{margin-bottom:6px}a{color:var(--us)}
 .bare header,.bare #ladder,.bare #read,.bare #card,.bare #flight,.bare #labels,.bare #tour,.bare #light,.bare #hint{display:none}
 
-@media(min-width:1001px){#tour{left:auto;right:18px;transform:none;width:410px}#tour button{padding:4px 13px}}
+#light{max-height:calc(100% - 146px);overflow:auto}
+@media(min-width:701px){#tour{left:auto;right:18px;transform:none;width:min(410px,calc(100vw - 300px))}#tour button{padding:4px 13px}.intro #intro{max-width:min(470px,46vw)}}
 @media(max-width:1000px){#flight{max-width:calc(100vw - 300px)}#read{width:250px}#read strong{font-size:26px}#card{width:270px}}
 @media(max-width:700px){
  header{padding:8px 12px}#home{font-size:0;width:0;padding:0}nav{margin-left:auto}nav{gap:5px}nav button{padding:4px 9px;font-size:14px}
@@ -85,7 +86,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog form{display:contents}dialog 
  #tour{bottom:10px;padding:14px}.touring #flight,.touring #ladder{display:none}.touring #read{bottom:auto;top:60px}#tour p{font-size:15px}
  .keys div{grid-template-columns:1fr;gap:0}
 }
-@media(max-height:620px) and (min-width:701px){#ladder{bottom:200px}#ticks button:nth-child(even){display:none}}
+@media(max-height:620px) and (min-width:701px){#ladder{bottom:242px}#ticks button:nth-child(even){display:none}}
 
 .day #ladder,.day #read{background:rgba(8,10,14,.72);border-radius:6px;box-shadow:0 0 0 10px rgba(8,10,14,.72)}.day header>:first-child{text-shadow:0 0 6px #000,0 0 14px #000}.day #labels b{text-shadow:0 0 4px #000,0 0 9px #000}
 .lighting .time,.lighting .time+*{display:none}
+
+@media(max-height:480px) and (min-width:701px){#ladder{display:none}#card,#news,#light{top:66px;max-height:calc(100% - 136px)}#news{bottom:70px}#light{padding:12px 16px}#light h2{font-size:18px}#lTime{font-size:34px}#lText{display:none}#lBar{margin:6px 0}#light .way{margin-bottom:8px;line-height:1.2}#lEnd{margin-top:6px}#light button{min-height:36px}
+ #tour{bottom:70px;padding:12px 16px}#tour h2{font-size:19px}#tour p{font-size:14.5px;line-height:1.35;margin:6px 0 8px}#tProg{margin-bottom:8px}}

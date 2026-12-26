@@ -58,9 +58,9 @@ function viewOf(o, s, d = 8) {
 const viewDist = o => Math.max(1, .95 * innerHeight / innerWidth) * (o.view || (o.ring ? o.r * 6.5 : o.star || o.id === 'sun' ? o.r * 9 : o.r * 4.5));
 function go(id, s) {
   const o = cat.by[id]; if (!o) return; sel = o; news.follow = false; news.pending = null; B.classList.remove('intro'); rig.shift = 0;
-  if (s) { news.show = s.news ? 'today' : null; }
+  endRide(); if (s && stop >= 0) news.show = s.news ? 'today' : null;
   if (light && !s?.keepLight) endLight(true);
-  if (s?.noon) { jd = noonJD(); updateSolar(cat, jd); }
+  if (s?.noon) setJD(noonJD());
   const D = s?.news ? newsDist() : s?.d || viewDist(o); rig.travel(o, D, viewOf(o, s, D), calm); mode(); if (!s) { endTour(); card(true); } $('view').focus({ preventScroll: true });
 }
 
@@ -69,7 +69,7 @@ const noonJD = () => Math.floor(nowJD() - .5) + 1 - PLACE.lon / 360;      // Son
 // ---------- Lichtflug ----------
 let light = null, resume = -1;
 function startLight() {
-  resume = stop; if (news.open) openNews(null); if (stop >= 0) endTour(); B.classList.remove('intro'); rig.shift = 0; B.classList.add('lighting'); $('light').hidden = false; jd = nowJD(); updateSolar(cat, jd);
+  resume = stop; if (news.open) openNews(null); if (stop >= 0) endTour(); B.classList.remove('intro'); rig.shift = 0; B.classList.add('lighting'); $('light').hidden = false; setJD(nowJD());
   light = new LightRide(cat); sel = null; rig.travel(light, 2.4e7, norm(add(mul(light.dir, -1), [0, .16, 0])), calm); light.wait = true; lightSpeed(1); $('lEnd').textContent = resume >= 0 ? 'Zurück zur Tour' : 'Lichtflug beenden'; mode(); lightPanel();
 }
 function lightSpeed(v) { light.speed = v; setRate(v); for (const b of $('light').querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', +b.dataset.v === v); }
@@ -86,9 +86,9 @@ function tour(i) {
   stop = clamp(i, 0, STOPS.length - 1); stopT = 0; $('hint').hidden = true; const s = STOPS[stop]; B.classList.add('touring'); $('tour').hidden = false;
   $('tHead').textContent = s.h; $('tText').textContent = s.t; $('tPrev').disabled = !stop; $('tLight').hidden = !s.light; $('tNext').textContent = stop === STOPS.length - 1 ? 'Selbst fliegen' : 'Weiter';
   $('tProg').innerHTML = STOPS.map((_, k) => `<i class="${k <= stop ? 'on' : ''}"></i>`).join('');
-  if (s.rate === 1) jd = nowJD(); setRate(s.rate); go(s.o, s);
+  if (light) endLight(true); if (s.rate === 1) setJD(nowJD()); go(s.o, s); setRate(s.rate);
 }
-function endTour() { if (stop < 0) return; news.show = news.open; stop = -1; B.classList.remove('touring'); $('tour').hidden = true; jd = nowJD(); setRate(1); rig.drift = 0; card(true); }
+function endTour() { if (stop < 0) return; news.show = news.open; stop = -1; B.classList.remove('touring'); $('tour').hidden = true; setJD(nowJD()); setRate(1); rig.drift = 0; card(true); }
 const next = () => stop === STOPS.length - 1 ? endTour() : tour(stop + 1);
 function setRate(r) { rate = r; $('time').value = String([...$('time').options].some(o => +o.value === r) ? r : 86400); if ($('time').value !== String(r)) $('time').selectedIndex = -1; }
 
@@ -108,7 +108,7 @@ function facts() {
   if (o.id !== 'earth') {
     f.push([shell ? 'Radius von uns aus' : o.far ? 'Heutige Entfernung' : 'Entfernung zur Erde', dist(D)]);
     f.push([shell || D < 1e24 ? 'Licht braucht' : 'Sein Licht war unterwegs', dur(lookback(D))]);
-    f.push(['Voyager 1 bräuchte (17 km/s)', dur(D / 16900)]);
+    if (o.id !== 'voyager1') f.push(['Voyager 1 bräuchte (17 km/s)', dur(D / 16900)]);
     if (D < 1e13) f.push(['Auto mit 130 km/h', dur(D / (130 / 3.6))]);
     f.push(['Wäre die Erde ein Sandkorn (1 mm)', `${o.r * 2 * sand > 1e-5 && sized && !shell ? dist(2 * o.r * sand) + ' groß, ' : ''}${sandDist(D * sand)} entfernt`]);
   } else f.push(['Umfang', '40.075 km'], ['Menschen', 'über 8 Milliarden'], ['Bahntempo um die Sonne', '107.000 km/h']);
@@ -200,7 +200,7 @@ const newsItems = () => news.show === 'today' ? news.today || [] : news.show ===
 const newsR = () => news.day ? Math.max((jd - dayStart(news.day)) * 86400 * C, 40 * AU) : 100 * AU, newsDist = () => newsR() * 1.9 * Math.max(1, innerHeight / innerWidth);
 function openNews(m) {
   if (stop >= 0) endTour(); $('hint').hidden = true; news.open = news.show = m; B.classList.remove('intro'); rig.shift = 0; B.classList.toggle('newsing', !!m); $('news').hidden = !m; $('newsBtn').setAttribute('aria-pressed', !!m);
-  if (!m) return; jd = nowJD(); setRate(1); $('nToday').setAttribute('aria-pressed', m === 'today'); $('nHist').setAttribute('aria-pressed', m === 'history'); $('nOwn').setAttribute('aria-pressed', m === 'own'); $('nForm').hidden = m !== 'own'; $('nDays').hidden = m !== 'today'; if (light) endLight(true); if (m === 'today') showDay(null); news.follow = false;
+  endRide(); if (!m) return; setJD(nowJD()); setRate(1); $('nToday').setAttribute('aria-pressed', m === 'today'); $('nHist').setAttribute('aria-pressed', m === 'history'); $('nOwn').setAttribute('aria-pressed', m === 'own'); $('nForm').hidden = m !== 'own'; $('nDays').hidden = m !== 'today'; if (light) endLight(true); if (m === 'today') showDay(null); news.follow = false;
   if (m === 'today') refreshNews(); news.sel = m === 'today' ? news.today?.[0]?.id : HISTORY.find(h => h.title.includes('Mond')).id; newsList(); $('news').scrollTop = 0;
   if (m === 'own') { news.sel = news.own[0]?.id; newsList(); watchOwn(); return; }
   sel = cat.by.sun; rig.travel(sel, m === 'today' ? newsDist() : 260 * LY * Math.max(1, innerHeight / innerWidth), m === 'today' ? norm([.25, .78, .57]) : norm([.5, .35, .8]), calm); mode();
@@ -211,9 +211,9 @@ function watchOwn() { sel = cat.by.earth; rig.travel(sel, ownDist(), sunny(sel, 
 function sendOwn() {
   const t = $('nText').value.trim().replace(/\s+/g, ' '); if (!t) return;
   const near = rig.focus === cat.by.earth && !rig.trip && rig.mode === 'orbit' && rig.d < 3e9, go = () => {
-    jd = nowJD(); setRate(1); const i = ownItem(t, $('nTo').value, Date.now()); news.own.unshift(i); news.sel = i.id; const kept = saveOwn(store, news.own); newsList(); if (!kept) $('nNote').textContent = 'Dieser Browser erlaubt kein Speichern. Die Nachricht verschwindet beim Schließen.'; toWay();
+    setJD(nowJD()); setRate(1); const i = ownItem(t, $('nTo').value, Date.now()); news.own.unshift(i); news.sel = i.id; const kept = saveOwn(store, news.own); newsList(); if (!kept) $('nNote').textContent = 'Dieser Browser erlaubt kein Speichern. Die Nachricht verschwindet beim Schließen.'; toWay();
   };
-  $('nText').value = ''; draft(); $('nText').blur(); if (near) { rig.dGoal = ownDist0(); news.follow = true; go(); } else { news.sel = null; jd = nowJD(); setRate(1); watchOwn(); news.pending = go; }
+  $('nText').value = ''; draft(); $('nText').blur(); if (near) { rig.dGoal = ownDist0(); news.follow = true; go(); } else { news.sel = null; setJD(nowJD()); setRate(1); watchOwn(); news.pending = go; }
 }
 const toWay = () => $('news').scrollTo({ top: $('nSel').offsetTop, behavior: calm ? 'auto' : 'smooth' });
 const ownDist0 = () => 1.5e9 * Math.max(1, innerHeight / innerWidth), draft = () => { try { store.setItem('starspace.entwurf', $('nText').value); } catch {} };
@@ -236,8 +236,9 @@ const golden = k => { const z = .75 - k * .17, a = k * 2.4; return [Math.sqrt(1 
 const waveDir = i => news.show === 'today' ? [Math.cos(i.lon * Math.PI / 180), 0, -Math.sin(i.lon * Math.PI / 180)] : i.dir ? radec(...i.dir) : golden(Math.max(0, newsItems().indexOf(i)) % 9);
 function ride() {                          // Kamera reist kurz vor der Wellenfront mit
   const i = picked(); if (!i || !radius(i, jd)) return; const dir = news.show === 'today' ? norm(sub(cat.by.voyager1.pos, cat.by.earth.pos)) : waveDir(i), o = { r: 1, get pos() { return mad(cat.by.earth.pos, dir, radius(i, jd)); } };
-  news.follow = false; sel = null; rig.travel(o, radius(i, jd) * .06, norm(add(dir, [0, .22, 0])), calm); mode(); if (news.show === 'today') setRate(600); $('view').focus();
+  news.follow = false; sel = null; rig.travel(o, radius(i, jd) * .06, norm(add(dir, [0, .22, 0])), calm); mode(); if (news.show === 'today') { setRate(600); news.riding = true; } $('view').focus();
 }
+function endRide() { if (!news.riding) return; news.riding = false; if (rate === 600) { setJD(nowJD()); setRate(1); } }      // Zeitraffer der Wellenreise beenden
 function newsFrame() {
   if (!rig.trip && news.pending) { const f = news.pending; news.pending = null; f(); }
   if (news.open === 'own' && news.follow && !rig.trip && rig.mode === 'orbit' && stop < 0) rig.dGoal = Math.max(rig.dGoal, ownDist());
@@ -253,18 +254,26 @@ function loop(ts) {
   requestAnimationFrame(loop); const raw = ts - last;
   if (raw < 250) { slow = raw > 34 ? slow + 1 : Math.max(0, slow - .5); fast = raw < 19 ? fast + 1 : 0; }     // Auflösung an die Grafikkarte anpassen
   if (slow > 20 && uni.q > .55) { uni.q *= .82; slow = 0; resize(); } else if (fast > 900 && uni.q < 1) { uni.q = Math.min(1, uni.q * 1.15); fast = 0; resize(); }
-  const dt = Math.min((ts - last) / 1000 || 0, .1); last = ts; step(dt);
+  const dt = Math.min((ts - last) / 1000 || 0, .1); const lost = light || !last ? 0 : Math.max(0, raw / 1000 - dt); last = ts; step(dt, lost);
 }
-function step(dt) {
+// Körper, der die fliegende Kamera mitnimmt: gemessen an seiner Größe der nächste, damit vorbeiziehende kleine Monde nicht stören
+function holder() {
+  let b = null, k = 1; for (const o of cat.list) if (o.solar && o.id !== 'sun') { const d = len(sub(rig.pos, o.pos)), q = d / Math.max(o.r * 200, 1e5); if (q < k) { k = q; b = { o, d }; } }
+  return b;
+}
+// Einzige Stelle, die die Uhr stellt: Die Kamera bleibt dabei bei dem Körper, an dem sie gerade ist.
+function setJD(v) {
+  const j0 = jd, E = cat.by.earth, held = rig.mode === 'fly' ? holder() : null, base = held?.o, p0 = base?.pos, ground = base === E && held.d < E.r * 4;
+  jd = clamp(v, 2433282.5, 2488069.5); updateSolar(cat, jd); const turn = (jd - j0) * TURN;
+  if (p0) rig.pos = add(rig.pos, sub(base.pos, p0));
+  if (ground) rig.carry(E.pole3, turn, E.pos, true); else if (rig.mode === 'orbit' && rig.focus?.id === 'human') rig.carry(E.pole3, turn, E.pos, false);
+}
+function step(dt, skip = 0) {          // skip: Sekunden, die im Hintergrund vergangen sind; nur die Uhr holt sie auf
   if (light && !rig.trip) { if (light.wait) { light.wait = false; light.t = .2; } if (light.step(dt)) { setRate(1); rig.dGoal = 2.4e7; } }
-  const old = rig.mode === 'fly' && nearD?.o?.solar && nearD.o.id !== 'earth' ? [...nearD.o.pos] : null, ref = nearD?.o;
-  const j0 = jd, e0 = cat.by.earth.pos; jd = clamp(jd + dt * rate / 86400, 2433282.5, 2488069.5); updateSolar(cat, jd);
-  const turn = (jd - j0) * TURN, E = cat.by.earth, nearE = rig.mode === 'fly' && ['earth', 'human'].includes(ref?.id) && nearD.d < E.r * 3;
-  if (nearE) { rig.pos = add(rig.pos, sub(E.pos, e0)); rig.carry(E.pole3, turn, E.pos, true); } else if (rig.mode === 'orbit' && rig.focus?.id === 'human') rig.carry(E.pole3, turn, E.pos, false);
-  if (old && !nearE && nearD.d < ref.r * 200) rig.pos = add(rig.pos, sub(ref.pos, old));      // beim Fliegen mit dem nahen Himmelskörper mitziehen
+  setJD(jd + (dt + skip) * rate / 86400);
   nearD = nearest(); rig.drift = !calm && (stop >= 0 || B.classList.contains('intro')) ? -.012 : 0; rig.update(dt, nearD);
   // Im Startbild rückt die Erde nach rechts neben den Text
-  const c = uni.cam, wide = innerWidth > 1000, sh = rig.shift && innerWidth > 800 ? .2 : stop >= 0 && wide ? -.07 : (news.open || light) && innerWidth > 800 ? -.1 : 0, ty = news.open && innerWidth <= 700 ? -.2 : stop >= 0 && !wide ? .13 : rig.shift && innerWidth <= 800 ? .2 : 0; uni.sx = (uni.sx ?? sh) + (sh - (uni.sx ?? sh)) * Math.min(1, dt * 2); uni.sy = (uni.sy ?? ty) + (ty - (uni.sy ?? ty)) * Math.min(1, dt * 2);
+  const c = uni.cam, wide = innerWidth > 700, sh = rig.shift && innerWidth > 800 ? .2 : stop >= 0 && wide ? (innerHeight < 480 ? -.17 : -.07) : (news.open || light) && innerWidth > 800 ? -.1 : 0, ty = news.open && innerWidth <= 700 ? -.2 : stop >= 0 && !wide ? .13 : rig.shift && innerWidth <= 800 ? .2 : 0; uni.sx = (uni.sx ?? sh) + (sh - (uni.sx ?? sh)) * Math.min(1, dt * 2); uni.sy = (uni.sy ?? ty) + (ty - (uni.sy ?? ty)) * Math.min(1, dt * 2);
   c.setViewOffset(uni.w, uni.h, -uni.sx * uni.w, uni.sy * uni.h, uni.w, uni.h);
   if (B.classList.contains('intro')) uni.showOrbits = false; else if (uni.showOrbits === false && !hideOrb) uni.showOrbits = true;
   newsFrame(); uni.render(rig.pos, rig.q, jd, sel);
@@ -281,7 +290,7 @@ function uiSetup() {
   $('start').onclick = () => tour(0); $('free').onclick = () => { go('earth'); hint(matchMedia('(pointer:coarse)').matches ? 'Ziehen dreht, zwei Finger ändern den Abstand. Mit „Fliegen“ steuerst du selbst.' : 'Ziehen dreht, das Mausrad ändert den Abstand. Mit W A S D fliegst du frei.'); }; $('tourBtn').onclick = () => tour(0); $('home').onclick = () => go('earth');
   $('tNext').onclick = next; $('tPrev').onclick = () => tour(stop - 1); $('tEnd').onclick = endTour;
   $('cardX').onclick = () => card(false); $('mFly').onclick = startFly; $('mOrbit').onclick = () => { if (rig.mode === 'fly') { const n = nearD.o || cat.by.earth; sel = n; const s = n.body || n.star ? n.r : 0; rig.travel(n, Math.max(len(sub(rig.pos, n.pos)), s * 1.2), norm(sub(rig.pos, n.pos)), calm); card(true); } mode(); };
-  $('speed').onchange = e => { rig.preset = e.target.value; rig.mult = 1; v.focus(); }; $('time').onchange = e => { rate = +e.target.value; v.focus(); }; $('date').onclick = () => { jd = nowJD(); };
+  $('speed').onchange = e => { rig.preset = e.target.value; rig.mult = 1; v.focus(); }; $('time').onchange = e => { rate = +e.target.value; v.focus(); }; $('date').onclick = () => setJD(nowJD());
   for (const [id, s] of [['fwd', 1], ['rev', -1]]) { const b = $(id); b.onpointerdown = e => { b.setPointerCapture(e.pointerId); rig.thrust = s; }; b.onpointerup = b.onpointercancel = () => { rig.thrust = 0; }; b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.code === 'Space' || e.code === 'Enter') rig.thrust = s; }; b.onkeyup = b.onblur = () => { rig.thrust = 0; }; }
   v.onpointerdown = e => { v.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; news.follow = false; v.focus({ preventScroll: true }); };
   v.onpointermove = e => {
@@ -291,7 +300,7 @@ function uiSetup() {
   };
   v.onpointerup = v.onpointercancel = e => {
     P.delete(e.pointerId); pinch = 0; if (moved > 6 || e.type !== 'pointerup' || B.classList.contains('intro')) return;
-    uni.beginProject(); let hit = null; for (const { o } of uni.bodies) { const p = uni.project(o.pos, rig.pos); if (!p) continue; const r = Math.max(o.r / p[2] * uni.ppr, 0); if (r > 3 && Math.hypot(p[0] - e.clientX, p[1] - e.clientY) < r && (!hit || p[2] < hit.d)) hit = { o, d: p[2] }; }
+    uni.beginProject(); let hit = null; for (const { o } of uni.bodies) { const p = uni.project(o.pos, rig.pos); if (!p) continue; const r = Math.max(o.r / p[2] * uni.ppr, 0); if (r > 3 && len(sub(o.pos, rig.pos)) > o.r * 1.5 && Math.hypot(p[0] - e.clientX, p[1] - e.clientY) < r && (!hit || p[2] < hit.d)) hit = { o, d: p[2] }; }
     if (hit && hit.o !== sel) go(hit.o.id); else if (hit) card(true);
   };
   v.onwheel = e => { e.preventDefault(); news.follow = false; rig.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0022)); };
@@ -317,7 +326,8 @@ function uiSetup() {
   S.oninput = () => {
     sliding = true; const d = 10 ** S.value, e = cat.by.earth; if (stop >= 0) endTour();
     const hu = cat.by.human; if (light) endLight(true);
-    if (d < 1.2e7) { if (rig.focus !== hu || rig.mode === 'fly') { sel = hu; rig.travel(hu, d, viewOf(hu, null, d), calm); mode(); card(!news.open); } else if (rig.trip) rig.trip.w1 = d; rig.dGoal = Math.max(d, 3); return; }
+    if (d < 1.2e7) { const fresh = rig.focus !== hu || rig.mode === 'fly', dir = fresh ? viewOf(hu, null, d) : rig.trip?.dir || rig.back(), b = e.r * dot(dir, hu.up), k = d * (2 * e.r + d), D = Math.max(k / (b + Math.sqrt(b * b + k)), 3);      // Höhe → Abstand entlang der Blickrichtung
+      if (rig.focus !== hu || rig.mode === 'fly') { sel = hu; rig.travel(hu, D, dir, calm); rig.trip.dir = dir; mode(); card(!news.open); } else if (rig.trip) rig.trip.w1 = D; rig.dGoal = D; return; }
     if (rig.focus !== e || rig.mode === 'fly' || rig.trip) { const r = sub(rig.pos, e.pos); sel = e; rig.set(e, Math.max(len(r), e.r * 1.05), norm(r)); mode(); card(!$('card').hidden); } rig.dGoal = d < 8e7 ? d + e.r : d;
   };
   S.onchange = () => { sliding = false; v.focus(); };

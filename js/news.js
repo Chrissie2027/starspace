@@ -27,7 +27,8 @@ export function ringColors(d) {
   return d.tone.map(t => toneColor(w, t));
 }
 // Tage zusammenführen: je Datum gewinnt der vollständigere Stand, die letzten fünf bleiben
-export function mergeDays(...lists) { const m = new Map(); for (const d of lists.flat()) if (d?.date && d.count?.length === 96 && !(m.get(d.date)?.end > d.end)) m.set(d.date, d); return [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1).slice(-5); }
+const usable = d => /^\d{4}-\d\d-\d\d$/.test(d?.date) && [d.count, d.tone].every(a => a?.length === 96) && d.scale?.length === 3 && d.palette?.length > 1 && Array.isArray(d.topics) && d.end > 0;
+export function mergeDays(...lists) { const m = new Map(); for (const d of lists.flat()) if (usable(d) && !(m.get(d.date)?.end > d.end)) m.set(d.date, d); return [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1).slice(-5); }
 export const todayItems = (d, de = {}) => d.topics.map((t, i) => ({ id: `n${d.date.replaceAll('-', '')}_${i}`, jd: dayStart(d) + t.t, title: de[t.title] || t.title, orig: t.title, sub: `${t.place}, ${t.media} Medien`, color: toneColor(d, t.tone), lon: t.lon })).sort((a, b) => b.jd - a.jd);
 
 const H = (iso, title, sub, dir) => ({ jd: jdOf(Date.parse(iso)), title, sub, dir, color: [.42, .74, 1] });

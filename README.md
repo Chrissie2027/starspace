@@ -79,4 +79,4 @@ Was gemessen und was modelliert ist, steht in der App unter „Hilfe & Quellen�
     node tools/build_human.mjs raw/mensch <three-paket> .
     node tools/build_models.mjs raw/modelle data/models.json
 
-`tools/browser/` enthält die Playwright-Skripte für Bedienungstests und Bildraten. Pfade zu Playwright und Chromium sind auf diesen Rechner zugeschnitten, der Server muss auf Port 8080 laufen.
+`tools/browser/` enthält die Playwright-Skripte für Bedienungstests und Bildraten. `bugs.mjs` prüft früher behobene Fehler, `crawl.mjs` sucht neue (alle Ziele, fehlende Dateien, Zufallsaktionen). Pfade zu Playwright und Chromium sind auf diesen Rechner zugeschnitten, der Server muss auf Port 8080 laufen.
