@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Wie klein wir sind</title>
+<meta name="claude:search" content="Interaktive 3D-Reise durch das Universum im wahren Maßstab, auf Deutsch. Man fliegt selbst oder folgt einer geführten Tour von der Erde über Planeten, Sterne und Milchstraße bis zum Rand des beobachtbaren Universums. Dunkler Weltraum im Vollbild mit Größenleiter und Entfernungsanzeige. Auch: Weltraumsimulator, Planetarium, Maßstab des Universums, Powers of Ten, scale of the universe, space explorer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%2384c2ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body class="intro">
+<canvas id="view" tabindex="0" aria-label="3D-Ansicht des Weltraums"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header>
+  <button id="home" title="Zurück zur Erde">Wie klein wir sind</button>
+  <nav>
+    <button id="tourBtn">Tour</button>
+    <button id="goalsBtn" aria-expanded="false">Ziele</button>
+    <button id="helpBtn" aria-expanded="false">Hilfe &amp; Quellen</button>
+  </nav>
+</header>
+
+<section id="intro">
+  <h1>Wie klein wir sind</h1>
+  <p>Alles, was Menschen je erlebt haben, geschah auf dieser Kugel. Flieg von hier bis an den Rand des beobachtbaren Universums. Alle Größen und Abstände sind maßstabsgetreu.</p>
+  <div><button id="start" class="main" disabled>Tour starten</button><button id="free" disabled>Selbst fliegen</button></div>
+  <p id="load" role="status">Lade Planeten …</p>
+</section>
+
+<aside id="ladder" aria-label="Abstand zur Erde">
+  <input id="scale" type="range" min="6.95" max="27.1" step="0.001" value="7.5" aria-label="Abstand zur Erde, logarithmisch">
+  <div id="ticks"></div>
+</aside>
+
+<section id="read">
+  <span>Abstand zur Erde</span>
+  <strong id="rDist">–</strong>
+  <dl>
+    <div><dt>Erde im Bild</dt><dd id="rPix">–</dd></div>
+    <div><dt id="rBackT">Licht von der Erde braucht</dt><dd id="rBack">–</dd></div>
+    <div id="rSeenRow"><dt>Man sähe die Erde</dt><dd id="rSeen">–</dd></div>
+  </dl>
+</section>
+
+<section id="card" hidden>
+  <button class="x" id="cardX" aria-label="Infokarte schließen">×</button>
+  <span id="cKind"></span><h2 id="cName"></h2><p id="cText"></p><dl id="cFacts"></dl>
+</section>
+
+<section id="tour" hidden>
+  <button class="x" id="tEnd" aria-label="Tour beenden" title="Tour beenden">×</button><div id="tProg"></div><h2 id="tHead"></h2><p id="tText"></p>
+  <div class="row"><button id="tPrev">Zurück</button><label><input type="checkbox" id="tAuto"> automatisch</label><button id="tNext" class="main">Weiter</button></div>
+</section>
+
+<section id="flight">
+  <div class="seg" role="group" aria-label="Steuerung"><button id="mOrbit" aria-pressed="true">Umkreisen</button><button id="mFly" aria-pressed="false">Fliegen</button></div>
+  <label class="fly"><span>Antrieb </span><select id="speed"><option value="auto">Automatisch</option><option value="light">Lichtgeschwindigkeit</option><option value="voyager">Voyager 1</option></select></label>
+  <span class="fly" id="vel">0 km/s</span>
+  <span class="fly pads"><button id="fwd" aria-label="Vorwärts fliegen">Vor</button><button id="rev" aria-label="Rückwärts fliegen">Zurück</button></span>
+  <label class="time"><span>Zeit </span><select id="time"><option value="0">Pause</option><option value="1" selected>Echtzeit</option><option value="600">10 min/s</option><option value="3600">1 h/s</option><option value="86400">1 Tag/s</option><option value="864000">10 Tage/s</option><option value="5259600">2 Monate/s</option></select></label>
+  <button id="date" title="Auf heute zurücksetzen"></button>
+</section>
+
+<p id="hint" role="status" hidden></p>
+
+<dialog id="goals"><form method="dialog"><h2>Wohin?</h2><button class="x" aria-label="Schließen">×</button></form>
+  <input id="search" type="search" placeholder="Ziel suchen, z. B. Saturn" autocomplete="off" aria-label="Ziel suchen"><div id="list"></div></dialog>
+
+<dialog id="help"><form method="dialog"><h2>Steuerung</h2><button class="x" aria-label="Schließen">×</button></form>
+  <dl class="keys">
+    <div><dt>Ziehen</dt><dd>umsehen oder Ziel umkreisen</dd></div>
+    <div><dt>Mausrad, zwei Finger</dt><dd>Abstand ändern, beim Fliegen das Tempo</dd></div>
+    <div><dt>Klick auf einen Namen</dt><dd>dorthin reisen</dd></div>
+    <div><dt>W A S D</dt><dd>frei fliegen, R und F für hoch und runter</dd></div>
+    <div><dt>Q, E</dt><dd>rollen</dd></div>
+    <div><dt>Umschalt</dt><dd>fünffaches Tempo</dd></div>
+    <div><dt>H</dt><dd>Anzeigen aus- und einblenden</dd></div>
+    <div><dt>O</dt><dd>Umlaufbahnen aus- und einblenden</dd></div>
+  </dl>
+  <h2>Was ist echt, was ist Modell?</h2>
+  <p><b>Gemessen:</b> Bahnen von Planeten, Monden und Sonden, 8.536 Asteroiden und Kuipergürtel-Objekte, 65.881 Sterne, 44.130 Galaxien der näheren Umgebung sowie 60.000 ferne Galaxien und 22.791 Quasare. Die Keilform der fernen Galaxien entsteht, weil die SDSS-Durchmusterung nur diesen Teil des Himmels vermessen hat. Auch dazwischen ist das All voller Galaxien.</p>
+  <p><b>Modelliert:</b> Die Milchstraße von außen folgt einer NASA-Illustration, denn von außen fotografiert hat sie niemand. Die Formen der Nachbargalaxien sind nachgebildet, Lage, Größe und Neigung stimmen. Die Oortsche Wolke ist eine Theorie. Monde ohne eigene Karte tragen eine eingefärbte Mondoberfläche.</p>
+  <p><b>Vereinfacht:</b> Sehr große Entfernungen sind heutige (mitbewegte) Entfernungen. Weil sich das All ausdehnt, sind sie größer als die Laufzeit des Lichts in Lichtjahren. Planetenstellungen gelten gut für einige Jahrzehnte um heute, Mondstellungen für einige Wochen. Leuchtpunkte zeigen, wo etwas ist, wenn es selbst zu klein zum Sehen wäre.</p>
+  <h2>Quellen</h2>
+  <ul id="src"></ul>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
