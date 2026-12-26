@@ -27,3 +27,11 @@ test('Erde und Wolken drehen beide nach Osten, Wolken nur wenig schneller', () =
   const h = 1 / 24, [x0, pole] = K.bodyAxes(cat.by.earth, M.EPOCH), [x1] = K.bodyAxes(cat.by.earth, M.EPOCH + h), ground = M.dot(M.cross(x0, x1), pole) / M.D2R;
   assert.ok(ground > 14 && ground < 16, `${ground}`); const c = (K.cloudDrift(M.EPOCH + h) - K.cloudDrift(M.EPOCH)) * 360; assert.ok(c > 0 && c < 1, `${c}`);
 });
+test('Mensch steht in Berlin auf der Erdoberfläche und dreht mit', () => {
+  const h = cat.by.human, e = cat.by.earth; K.updateSolar(cat, M.EPOCH); assert.ok(Math.abs(off(h.pos, e.pos) - e.r - h.r) < .01); assert.ok(Math.abs(Math.asin(M.dot(h.up, e.pole3)) / M.D2R - K.PLACE.lat) < 1e-6);
+  const a = h.up; K.updateSolar(cat, M.EPOCH + 1 / 24); const east = M.dot(M.sub(h.up, a), M.cross(e.pole3, a)); assert.ok(east > 0); K.updateSolar(cat, M.EPOCH);
+});
+const { LightRide } = await import('../js/light.js');
+test('Lichtflug dauert gut acht Minuten und endet an der Erde', () => {
+  const l = new LightRide(cat); assert.ok(l.total > 480 && l.total < 510, l.total); let n = 0, ends = 0; l.speed = 60; while (!l.done && n++ < 1e4) ends += l.step(.016); assert.equal(ends, 1); assert.ok(Math.abs(off(l.pos, cat.by.earth.pos) - cat.by.earth.r) < 1e3); assert.deepEqual(l.marks().map(m => m[1] < l.total + 1), [true, true, true]);
+});

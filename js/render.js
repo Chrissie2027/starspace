@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { AU, LY, PC, KPC, MPC, EDGE, EPOCH, GC, GX, GY, GZ, D2R, add, sub, mul, mad, len, norm, dot, cross, clamp, smooth, solveE, onOrbit } from './math.js';
 import { bodyAxes, cloudDrift } from './catalog.js';
+import { Micro, SKY } from './micro.js';
 
 const U = 1e6, HEAD = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', FHEAD = '#include <common>\n#include <logdepthbuf_pars_fragment>\n';
 const mat = o => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...o });
@@ -23,7 +24,7 @@ export class Universe {
     r.autoClear = false; r.setClearColor(0x000000, 1);
     this.cam = new THREE.PerspectiveCamera(50, 1, 1e-6, 1e13);
     this.far = new THREE.Scene(); this.mid = new THREE.Scene(); this.near = new THREE.Scene();
-    this.dpr = 1; this.makeSky(); this.makeEdge(); this.makeGalaxies(); this.makeShells(); this.makeBodies(); this.makeOrbits(); this.makeBeacons(); this.makeNews();
+    this.dpr = 1; this.makeSky(); this.makeEdge(); this.makeGalaxies(); this.makeShells(); this.makeBodies(); this.makeOrbits(); this.makeBeacons(); this.makeNews(); this.micro = new Micro(cat, this.loader);
   }
   resize(w, h) {
     this.dpr = Math.min(devicePixelRatio || 1, 1.75) * (this.q ??= 1); this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false);
@@ -198,13 +199,13 @@ export class Universe {
         #endif
         }` }));
       m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; this.near.add(m); const b = { o, m, col };
-      if (o.atm) { b.halo = new THREE.Mesh(sphere, mat({ side: THREE.BackSide, blending: ADD, uniforms: { sun: m.material.uniforms.sun, atm: m.material.uniforms.atm },
+      if (o.atm) { b.halo = new THREE.Mesh(sphere, mat({ side: THREE.BackSide, blending: ADD, uniforms: { hk: { value: 1 }, sun: m.material.uniforms.sun, atm: m.material.uniforms.atm },
         vertexShader: HEAD + `varying vec3 n,v;void main(){vec4 p=modelMatrix*vec4(position,1.);n=mat3(modelMatrix)*normal;v=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;
         #include <logdepthbuf_vertex>
         }`,
-        fragmentShader: FHEAD + `uniform vec3 sun,atm;varying vec3 n,v;void main(){
+        fragmentShader: FHEAD + `uniform vec3 sun,atm;uniform float hk;varying vec3 n,v;void main(){
         #include <logdepthbuf_fragment>
-        vec3 N=normalize(n);float f=max(dot(N,normalize(v)),0.);gl_FragColor=vec4(atm*pow(f*3.4,3.)*smoothstep(-.25,.4,dot(N,sun))*.9,1.);}` }));
+        vec3 N=normalize(n);float f=max(dot(N,normalize(v)),0.);gl_FragColor=vec4(atm*pow(f*3.4,3.)*smoothstep(-.25,.4,dot(N,sun))*.9*hk,1.);}` }));
         b.halo.matrixAutoUpdate = false; b.halo.frustumCulled = false; b.halo.visible = false; this.near.add(b.halo); }
       if (hot || o.hole) { b.glow = new THREE.Mesh(quad, mat({ blending: ADD, uniforms: { tint: { value: new THREE.Vector3(...(o.hole ? [1, .6, .3] : col)) }, disc: { value: .1 }, k: { value: 1 } },
         vertexShader: HEAD + `varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);
@@ -252,11 +253,11 @@ export class Universe {
       gl_FragColor=vec4(c,1.);}` })); this.lines.frustumCulled = false; this.near.add(this.lines);
   }
   drawOrbits(cam, target) {
-    const N = this.oN; let k = 0, close = 1; for (const o of this.orb) if (o.kind === 'Planet') close = Math.min(close, .22 + .78 * smooth(o.r * 25, o.r * 700, len(sub(cam, o.pos)))); const { op, oc, cat } = this;
+    const N = this.oN, low = smooth(1.06, 1.6, len(sub(cam, this.cat.by.earth.pos)) / this.cat.by.earth.r); let k = 0, close = low; for (const o of this.orb) if (o.kind === 'Planet') close = Math.min(close, .22 + .78 * smooth(o.r * 25, o.r * 700, len(sub(cam, o.pos)))); const { op, oc, cat } = this;
     if (this.showOrbits !== false) for (const o of this.orb) {
       if (!o.el) continue;
       const par = o.parent === 'sun' ? [0, 0, 0] : cat.by[o.parent].pos, d = len(sub(cam, par)), px = o.el.a / d * this.ppr;
-      let a = smooth(12, 40, px) * (o.parent === 'sun' ? close : smooth(2500, 400, d / o.el.a));
+      let a = smooth(12, 40, px) * (o.parent === 'sun' ? close : low * smooth(2500, 400, d / o.el.a));
       a *= .25 + .75 * smooth(25, 900, len(sub(cam, o.pos)) / o.r);
       if (o.kind !== 'Planet' && o.parent === 'sun') a *= .35; if (o === target) a = Math.max(a, .35) * 1.4;
       if (a < .01) continue;
@@ -284,8 +285,8 @@ export class Universe {
 
   // --- Nachrichtenwellen: Ringscheibe für den Tag, Kugelschalen für einzelne Sendungen ---
   makeNews() {
-    const t = this.dayTex = new THREE.DataTexture(new Uint8Array(96 * 4), 96, 1); t.needsUpdate = true;
-    this.disk = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mat({ side: THREE.DoubleSide, blending: ADD, depthTest: true, uniforms: { map: { value: t }, a0: { value: 1 }, a1: { value: 0 }, k: { value: 0 } },
+    this.disks = Array.from({ length: 5 }, () => { const t = new THREE.DataTexture(new Uint8Array(96 * 4), 96, 1); t.needsUpdate = true;
+    const disk = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mat({ side: THREE.DoubleSide, blending: ADD, depthTest: true, uniforms: { map: { value: t }, a0: { value: 1 }, a1: { value: 0 }, k: { value: 0 } },
       vertexShader: HEAD + `varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);
       #include <logdepthbuf_vertex>
       }`,
@@ -293,17 +294,17 @@ export class Universe {
       #include <logdepthbuf_fragment>
       float age=length(p)*a0;if(age>a0||age<a1)discard;float u=(a0-age)/86400.;vec4 c=texture2D(map,vec2(u,.5));float f=fract(u*96.);
       float w=fwidth(u*96.);float line=mix(smoothstep(0.,.12,f)*smoothstep(1.,.88,f),.8,clamp(w*2.,0.,1.));gl_FragColor=vec4(c.rgb*(.25+.75*c.a)*(.35+.65*line)*k,1.);}` }));
-    this.disk.matrixAutoUpdate = false; this.disk.frustumCulled = false; this.disk.visible = false; this.disk.renderOrder = -3; this.near.add(this.disk);
+    disk.matrixAutoUpdate = false; disk.frustumCulled = false; disk.visible = false; disk.renderOrder = -3; this.near.add(disk); return disk; });
     const g = new THREE.SphereGeometry(1, 96, 48);
     this.waves = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(g, mat({ side: THREE.BackSide, blending: ADD, depthTest: false, uniforms: { k: { value: 0 }, tint: { value: new THREE.Vector3() } },
       vertexShader: 'varying vec3 n,v;void main(){vec4 p=modelMatrix*vec4(position,1.);n=mat3(modelMatrix)*normal;v=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
       fragmentShader: 'uniform float k;uniform vec3 tint;varying vec3 n,v;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(tint*(.02+pow(f,7.))*k,1.);}' }));
       m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.renderOrder = -2; this.near.add(m); return m; });
   }
-  setDay(count, colors) { const m = Math.max(...count, 1), a = this.dayTex.image.data; count.forEach((c, i) => a.set([...colors[i].map(v => v * 255), c / m * 255], i * 4)); this.dayTex.needsUpdate = true; }
+  setDay(i, count, colors) { const m = Math.max(...count, 1), tex = this.disks[i].material.uniforms.map.value, a = tex.image.data; count.forEach((c, i) => a.set([...colors[i].map(v => v * 255), c / m * 255], i * 4)); tex.needsUpdate = true; }
   drawNews(cam) {
     const N = this.news, e = sub(this.cat.by.earth.pos, cam), at = (m, R) => m.matrix.makeScale(R / U, R / U, R / U).setPosition(e[0] / U, e[1] / U, e[2] / U), d = len(e);
-    this.disk.visible = !!N?.day; if (N?.day) { const R = N.day.a0 * 299792458, u = this.disk.material.uniforms; u.a0.value = N.day.a0; u.a1.value = N.day.a1; u.k.value = .5 * smooth(.1 * AU, 4 * AU, d) * (1 - smooth(40 * R, 400 * R, d)); at(this.disk, R); }
+    this.disks.forEach((disk, i) => { const D = N?.days?.[i]; disk.visible = !!D; if (!D) return; const R = D.a0 * 299792458, u = disk.material.uniforms; u.a0.value = D.a0; u.a1.value = D.a1; u.k.value = (D.on ? .5 : .3) * smooth(.1 * AU, 4 * AU, d) * (1 - smooth(40 * R, 400 * R, d)); at(disk, R); });
     this.waves.forEach((m, i) => { const w = N?.waves[i]; m.visible = !!w && w.R > 0; if (!m.visible) return; at(m, w.R); m.material.uniforms.tint.value.set(...w.color); m.material.uniforms.k.value = (w.on ? 1.1 : .3) * (1 - smooth(60 * w.R, 600 * w.R, d)); m.material.side = d < w.R ? THREE.BackSide : THREE.FrontSide; });
   }
 
@@ -312,9 +313,9 @@ export class Universe {
     this.cam.quaternion.copy(q); this.cam.updateMatrixWorld(); const neg = mul(cam, -1);
     // Belichtung: helle nahe Scheiben überstrahlen schwache Hintergründe
     let glare = 0; for (const o of [cat.by.sun, ...this.orb]) { const d = len(sub(cam, o.pos)), a = o.r / d; if (a > .02) glare = Math.max(glare, smooth(.02, .5, a)); }
-    const dim = 1 - .6 * glare, inside = 1 - smooth(250 * PC, 3500 * PC, dSun);
+    const sky = this.micro.update(cam), dim = (1 - .6 * glare) * (1 - sky), inside = 1 - smooth(250 * PC, 3500 * PC, dSun);
     if (this.sky.material.uniforms.map.value) { this.sky.visible = inside > .001; this.sky.material.uniforms.k.value = inside * .8 * dim; }
-    if (this.stars) { const u = this.stars.material.uniforms; V3(u.off.value, neg, PC); u.dpr.value = this.dpr; u.k.value = dim; this.stars.visible = dSun < 60 * KPC; }
+    if (this.stars) { const u = this.stars.material.uniforms; V3(u.off.value, neg, PC); u.dpr.value = this.dpr; u.k.value = dim; this.stars.visible = dSun < 60 * KPC && sky < .99; }
     if (this.mw) {
       const k = 1 - inside, off = sub(GC, cam), a = this.mw.material.uniforms, b = this.disc.material.uniforms, seen = k > .001 && dGC < 60 * MPC;
       this.mw.visible = this.disc.visible = seen; V3(a.off.value, off, PC); V3(b.off.value, off, PC); a.px.value = px; const e = smooth(0, 40 * KPC, dGC); a.k.value = k * (.5 + .25 * e); b.k.value = k * 1.05;
@@ -340,7 +341,7 @@ export class Universe {
         if (b.halo) b.halo.matrix.copy(m.matrix).scale(x.set(1.04, 1.04, 1.04));
         if (b.ring) { b.ring.matrix.copy(m.matrix).scale(x.set(1, 1 / o.flat, 1)); b.ring.material.uniforms.c.value.set(rel[0] / U, rel[1] / U, rel[2] / U); b.ring.material.uniforms.R.value = R; }
       }
-      if (b.halo) b.halo.visible = m.visible && disc > 6; if (b.ring) b.ring.visible = m.visible;
+      if (b.halo) { b.halo.visible = m.visible && disc > 6 && d > o.r * 1.045; b.halo.material.uniforms.hk.value = smooth(1.045, 1.35, d / o.r); } if (b.ring) b.ring.visible = m.visible;
       if (b.glow) {
         const mag = (o.id === 'sun' ? 4.83 : o.M ?? 0) + 5 * Math.log10(Math.max(d / PC, 1e-12)) - 5, dot = o.hole ? 0 : clamp(Math.max(1.6 + (5 - mag) * .85, o.star && d < 12 * LY ? 9 : 0), 0, 46), size = Math.max(dot, disc * (o.hole ? 3 : 5)), S = size / ppr * d / U;
         b.glow.visible = size > 2 && d < 5e4 * LY; b.glow.material.uniforms.disc.value = Math.min(disc / size, .5); b.glow.material.uniforms.k.value = 1;
@@ -350,14 +351,14 @@ export class Universe {
     // Leuchtpunkte
     this.bl.forEach((o, i) => {
       const rel = sub(o.pos, cam), d = len(rel), disc = o.r / d * ppr, planet = o.kind === 'Planet', par = o.parent && o.parent !== 'sun' ? cat.by[o.parent] : null;
-      let a = (1 - smooth(1.2, 3, disc)) * (1 - smooth(3000 * AU, 20000 * AU, dSun)); if (par) a *= smooth(3, 14, (o.el ? o.el.a : 1.5e9) / d * ppr);
+      let a = (1 - smooth(1.2, 3, disc)) * (1 - smooth(3000 * AU, 20000 * AU, dSun)) * (1 - sky) * (o.probe ? smooth(5e4, 5e5, d) : 1); if (par) a *= smooth(3, 14, (o.el ? o.el.a : 1.5e9) / d * ppr);
       const c = o.id === 'earth' ? [.55, .8, 1] : o.col || (o.tex && { mars: [1, .6, .4], neptune: [.5, .65, 1], uranus: [.7, .95, 1], saturn: [1, .9, .7], jupiter: [1, .88, .75] }[o.tex]) || [1, 1, 1];
       this.bp.set([rel[0] / U, rel[1] / U, rel[2] / U], i * 3); this.bc.set([c[0] * a, c[1] * a, c[2] * a, a > .01 ? (planet ? 4 : o.probe ? 3 : 2.6) : 0], i * 4);
     });
     this.beacons.visible = nearSolar || dSun < 20000 * AU; this.beacons.geometry.attributes.position.needsUpdate = this.beacons.geometry.attributes.color.needsUpdate = true; this.beacons.material.uniforms.dpr.value = this.dpr;
     this.drawNews(cam);
     if (nearSolar) this.drawOrbits(cam, target); else this.lines.visible = false;
-    const r = this.r; r.clear(); r.render(this.far, this.cam); r.clearDepth(); r.render(this.mid, this.cam); r.clearDepth(); r.render(this.near, this.cam);
+    const r = this.r; r.setClearColor(new THREE.Color().setRGB(SKY[0] * sky, SKY[1] * sky, SKY[2] * sky, THREE.LinearSRGBColorSpace), 1); r.clear(); r.render(this.far, this.cam); r.clearDepth(); r.render(this.mid, this.cam); r.clearDepth(); r.render(this.near, this.cam); if (this.micro.active) { r.clearDepth(); r.render(this.micro.scene, this.cam); }
   }
   // Bildschirmposition eines Weltpunkts: [x, y, Entfernung] oder null, wenn hinter der Kamera
   project(p, cam) {

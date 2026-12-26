@@ -1,9 +1,10 @@
 // Kamera: umkreisen, frei fliegen, reisen. Position in Metern (float64), Ausrichtung als Quaternion.
 import * as THREE from 'three';
-import { add, sub, mul, mad, len, norm, clamp, C, smooth } from './math.js';
+import { add, sub, mul, mad, len, norm, clamp, C, smooth, dot } from './math.js';
 const V = a => new THREE.Vector3(...a), RHO = 1.25, Y = new THREE.Vector3(0, 1, 0);
-export const lookQ = dir => {                     // dir: vom Ziel zur Kamera
-  const up = Math.abs(dir[1]) > .995 ? [0, 0, -1] : [0, 1, 0];
+export const upOf = o => o?.up || [0, 1, 0];
+export const lookQ = (dir, up = [0, 1, 0]) => {     // dir: vom Ziel zur Kamera
+  if (Math.abs(dir[0] * up[0] + dir[1] * up[1] + dir[2] * up[2]) > .995) up = Math.abs(up[1]) > .9 ? [0, 0, -1] : [0, 1, 0];
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(dir), V([0, 0, 0]), V(up)));
 };
 export class Rig {
@@ -12,13 +13,13 @@ export class Rig {
     this.vel = [0, 0, 0]; this.mult = 1; this.preset = 'auto'; this.spin = [0, 0]; this.trip = null; this.drift = 0; this.speed = 0; this.keys = new Set(); this.thrust = 0;
   }
   back() { const v = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q); return [v.x, v.y, v.z]; }
-  minD(o) { return o.body || o.star || o.hole ? o.r * 1.03 : o.r * .002 + 10; }
-  set(o, d, dir) { this.focus = o; this.d = this.dGoal = d; if (dir) this.q = lookQ(dir); this.mode = 'orbit'; this.trip = null; }
+  minD(o, fly) { if (o.id === 'human') return 3; if (o.probe) return o.r * 1.3; if (fly && o.id === 'earth') return o.r + 2; return o.body || o.star || o.hole ? o.r * 1.03 : o.r * .002 + 10; }
+  set(o, d, dir) { this.focus = o; this.d = this.dGoal = d; if (dir) this.q = lookQ(dir, upOf(o)); this.mode = 'orbit'; this.trip = null; }
   travel(o, d, dir, reduce) {
     let A = this.focus, w0 = this.d;
     if (this.mode === 'fly' || !A) { w0 = this.near || 1e9; A = { pos: mad(this.pos, this.back(), -w0) }; }
     else if (this.trip) A = { pos: mad(this.pos, this.back(), -this.d) };
-    const q0 = this.q.clone(), q1 = dir ? lookQ(dir) : lookQ(this.back());
+    const q0 = this.q.clone(), q1 = lookQ(dir || this.back(), upOf(o));
     this.trip = { A, B: o, w0, w1: d, q0, q1, t: 0, S: null, reduce }; this.focus = o; this.mode = 'orbit'; this.vel = [0, 0, 0]; this.spin = [0, 0];
     this.path(this.trip); this.trip.T = reduce ? .01 : clamp(1.6 + this.trip.S * .17, 2.2, 13);
   }
@@ -56,11 +57,12 @@ export class Rig {
   update(dt, nearest) {
     const before = this.pos; this.near = nearest.d;
     const f = 1 - Math.exp(-dt * 9), sx = this.spin[0] * f, sy = this.spin[1] * f; this.spin[0] -= sx; this.spin[1] -= sy;
-    const X = new THREE.Vector3(1, 0, 0), qy = new THREE.Quaternion().setFromAxisAngle(this.mode === 'fly' ? X : X, this.mode === 'fly' ? sy * .8 : -sy);
+    const U = V(upOf(this.focus)), X = new THREE.Vector3(1, 0, 0), qy = new THREE.Quaternion().setFromAxisAngle(this.mode === 'fly' ? X : X, this.mode === 'fly' ? sy * .8 : -sy);
     if (this.trip) this.stepTrip(dt);
     else if (this.mode === 'orbit') {
-      const yaw = new THREE.Quaternion().setFromAxisAngle(Y, -sx + this.drift * dt), t = this.q.clone().multiply(qy);
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(t); if (up.y > .02 || up.y > new THREE.Vector3(0, 1, 0).applyQuaternion(this.q).y) this.q.copy(t);
+      const yaw = new THREE.Quaternion().setFromAxisAngle(U, -sx + this.drift * dt), t = this.q.clone().multiply(qy);
+      const tilt = (v, k) => new THREE.Vector3(0, k ? 0 : 1, k).applyQuaternion(v).dot(U), a = tilt(t, 0), h = tilt(t, 1);
+      if ((a > .02 || a > tilt(this.q, 0)) && (this.focus.id !== 'human' || h > .05 || h > tilt(this.q, 1))) this.q.copy(t);
       this.q.premultiply(yaw).normalize();
       this.d *= Math.pow(this.dGoal / this.d, 1 - Math.exp(-dt * 7));
       this.pos = mad(this.focus.pos, this.back(), this.d);
@@ -75,9 +77,14 @@ export class Rig {
       if (go || len(this.vel) > v * .001) this.vel = add(mul(this.vel, 1 - g), mul(want, g)); else this.vel = [0, 0, 0];
       this.pos = mad(this.pos, this.vel, dt);
       if (len(this.pos) > 1.6e27) this.pos = mul(norm(this.pos), 1.6e27);
-      const o = nearest.o; if (o && (o.body || o.star || o.hole)) { const r = sub(this.pos, o.pos), l = len(r), m = this.minD(o); if (l < m) this.pos = mad(o.pos, norm(r), m); }
+      const o = nearest.o; if (o && (o.body || o.star || o.hole)) { const r = sub(this.pos, o.pos), l = len(r), m = this.minD(o, true); if (l < m) this.pos = mad(o.pos, norm(r), m); }
     }
     this.speed = this.mode === 'fly' ? len(this.vel) : dt > 0 ? len(sub(this.pos, before)) / dt : 0;
+  }
+  // Drehung des Bodens mitmachen: Winkel um eine Achse durch den Punkt c
+  carry(axis, angle, c, moved) {
+    const R = new THREE.Quaternion().setFromAxisAngle(V(axis), angle); this.q.premultiply(R); if (this.trip) { this.trip.q0.premultiply(R); this.trip.q1.premultiply(R); }
+    if (moved) { const v = V(sub(this.pos, c)).applyQuaternion(R); this.pos = [c[0] + v.x, c[1] + v.y, c[2] + v.z]; }
   }
   cruise(d) { return this.preset === 'light' ? C : this.preset === 'voyager' ? 16900 : Math.min(d, 6e25) * .7 * this.mult; }
 }

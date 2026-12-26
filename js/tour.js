@@ -2,11 +2,15 @@
 import { AU, LY, MPC, EDGE, GX, GY, GZ, add, mul } from './math.js';
 const gal = (a, b, c) => add(add(mul(GX, a), mul(GY, b)), mul(GZ, c));
 export const STOPS = [
+  { o: 'human', d: 7.5, noon: 1, rate: 1, h: 'Ein Mensch', t: 'Hier beginnt die Reise: ein Mensch, 1,70 Meter groß, auf dem Tempelhofer Feld in Berlin. Alles, was jetzt kommt, ist im selben Maßstab.' },
+  { o: 'human', d: 2600, noon: 1, rate: 1, h: 'Das Feld', t: 'Aus gut zwei Kilometern Höhe ist der Mensch schon nicht mehr zu sehen. Er steht genau in der Bildmitte.' },
+  { o: 'human', d: 4.2e4, noon: 1, rate: 1, h: 'Eine Stadt', t: 'Mehr als dreieinhalb Millionen Menschen leben in Berlin. Vom einzelnen Haus ist kaum noch etwas zu erkennen.' },
+  { o: 'human', d: 1.35e6, noon: 1, rate: 1, h: 'Ein Land', t: 'Gut 83 Millionen Menschen in Deutschland. Die Raumstation ISS umkreist die Erde in rund 400 Kilometern Höhe, also weit unter uns.' },
   { o: 'earth', d: 2.6e7, sunny: 42, rate: 600, h: 'Unser Zuhause', t: 'Über acht Milliarden Menschen leben hier. Die Erde hat einen Durchmesser von 12.742 Kilometern. Ein Flugzeug braucht rund zwei Tage, um sie einmal zu umrunden.' },
   { o: 'earth', d: 6.6e8, sunny: 62, lift: .6, rate: 600, h: 'Der Mond, 384.400 Kilometer', t: 'Weiter hat sich nie ein Mensch von zu Hause entfernt. Zwischen Erde und Mond hätten 30 Erdkugeln Platz. Licht braucht für die Strecke 1,3 Sekunden, Apollo 11 war rund drei Tage unterwegs.' },
-  { o: 'sun', d: 6.5 * AU, dir: [.35, .62, .7], rate: 864000, h: 'Die inneren Planeten', t: 'Bis zur Sonne sind es 150 Millionen Kilometer, acht Lichtminuten. Die Planeten sind in diesem Maßstab viel zu klein zum Sehen. Die Punkte zeigen nur, wo sie stehen.' },
+  { o: 'sun', d: 6.5 * AU, dir: [.35, .62, .7], rate: 864000, h: 'Die inneren Planeten', t: 'Bis zur Sonne sind es 150 Millionen Kilometer, acht Lichtminuten. Die Planeten sind in diesem Maßstab viel zu klein zum Sehen. Die Punkte zeigen nur, wo sie stehen.', light: 1 },
   { o: 'sun', d: 85 * AU, dir: [.3, .55, .78], rate: 5259600, h: 'Bis zum Neptun', t: 'Wäre die Erde ein Sandkorn von einem Millimeter, läge die Sonne zwölf Meter entfernt und Neptun rund 350 Meter. Dazwischen ist fast nichts.' },
-  { o: 'voyager1', d: 6 * AU, toward: 'sun', rate: 1, h: 'Unser fernster Bote', t: 'Voyager 1 fliegt seit 1977. Seit November 2026 ist sie mehr als einen Lichttag entfernt. Weiter ist nichts gekommen, was Menschen gebaut haben. Der helle Stern dort hinten ist die Sonne.' },
+  { o: 'voyager1', d: 24, rate: 1, h: 'Unser fernster Bote', t: 'Voyager 1 fliegt seit 1977. Seit November 2026 ist sie mehr als einen Lichttag entfernt. Weiter ist nichts gekommen, was Menschen gebaut haben. Ihre Antenne zeigt noch immer zur Erde, die Schüssel ist 3,70 Meter breit.' },
   { o: 'sun', news: 1, dir: [.25, .78, .57], rate: 3600, h: 'Die Nachrichten von heute', t: 'Jeder Ring ist eine Viertelstunde Weltnachrichten, unterwegs mit Lichtgeschwindigkeit. Blau klingt negativer als der Tagesdurchschnitt, Rosa positiver. Nach 24 Stunden hat eine Nachricht ungefähr Voyager 1 erreicht.' },
   { o: 'oort', d: 2.6e5 * AU, dir: [.4, .3, .85], rate: 1, h: 'Der Rand des Sonnensystems', t: 'Vermutlich umgibt uns eine Wolke aus Billionen Eisbrocken. Voyager 1 braucht noch etwa 300 Jahre bis zu ihrem Innenrand und rund 30.000 Jahre, um sie zu durchqueren.' },
   { o: 'sProximaCentauri', d: .9 * LY, toward: 'sun', rate: 1, h: 'Der nächste Stern', t: 'Proxima Centauri ist 4,2 Lichtjahre entfernt. Im Sandkorn-Maßstab wären das über 3.000 Kilometer, etwa von Berlin bis zu den Kanaren. Voyager 1 bräuchte dafür mehr als 70.000 Jahre.' },
@@ -16,5 +20,5 @@ export const STOPS = [
   { o: 'virgo', d: 75 * MPC, toward: 'sun', rate: 1, h: 'Unsere kosmische Nachbarschaft', t: 'Jeder Punkt ist jetzt eine ganze Galaxie mit Milliarden Sternen. Die Milchstraße gehört zu Laniakea, einem Gebiet mit rund hunderttausend Galaxien und 500 Millionen Lichtjahren Ausdehnung.' },
   { o: 'sun', d: 3000 * MPC, dir: gal(.35, .93, .22), rate: 1, h: 'Das kosmische Netz', t: 'Galaxien sammeln sich in Fäden und Wänden, dazwischen liegen gewaltige Leerräume. Die Keile zeigen die Himmelsgebiete, die das SDSS-Teleskop vermessen hat. Der Rest ist genauso voll.' },
   { o: 'edge', d: EDGE * 2.7, dir: gal(.35, .9, .3), rate: 1, h: 'Der Rand des Beobachtbaren', t: '46,5 Milliarden Lichtjahre in jede Richtung. Darin liegen mindestens einige hundert Milliarden Galaxien. Diese Kugel ist rund 70 Trillionen Mal so breit wie die Erde, und das Universum geht dahinter weiter.' },
-  { o: 'earth', d: 2.2e7, sunny: 30, rate: 600, h: 'Und zurück', t: 'Unter all dem kennen wir nur einen Ort, an dem es Leben gibt.' },
+  { o: 'human', d: 9, noon: 1, rate: 1, h: 'Und zurück', t: 'Unter all dem kennen wir nur einen Ort, an dem es Leben gibt. Und nur hier jemanden, der sich darüber wundern kann.' },
 ];

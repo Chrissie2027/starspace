@@ -11,7 +11,7 @@ export function parsePage(html) {
   const raw = Uint8Array.from(atob(day.events), c => c.charCodeAt(0)), dv = new DataView(raw.buffer), size = raw.length / v.n;
   if (size !== 12 || v.count.length !== 96) throw Error('Weltstimmung: Datenformat hat sich geändert');
   return {
-    date: day.date, end: day.end, n: v.n, count: v.count, tone: v.tone, scale: v.scale, mood: v.mood, palette: D.palettes[0],
+    date: day.date, end: day.end, n: v.n, count: v.count, tone: v.tone, scale: v.scale, mood: '', palette: D.palettes[0],
     topics: v.topics.map(t => ({ title: t.title, place: t.place, media: t.media, tone: t.tone, lon: Math.round(dv.getInt16(t.event * 12, true) / 32767 * 180), t: +(dv.getUint16(t.event * 12 + 4, true) / 65535).toFixed(5) })),
   };
 }
@@ -26,7 +26,9 @@ export function ringColors(d) {
   const s = d.tone.filter((_, i) => d.count[i]).sort((a, b) => a - b), q = f => s[Math.floor((s.length - 1) * f)], w = s.length > 4 ? { ...d, scale: [q(.04) - .01, q(.5), q(.96) + .01] } : d;
   return d.tone.map(t => toneColor(w, t));
 }
-export const todayItems = d => d.topics.map((t, i) => ({ id: 'n' + i, jd: dayStart(d) + t.t, title: t.title, sub: `${t.place}, ${t.media} Medien`, color: toneColor(d, t.tone), lon: t.lon })).sort((a, b) => b.jd - a.jd);
+// Tage zusammenführen: je Datum gewinnt der vollständigere Stand, die letzten fünf bleiben
+export function mergeDays(...lists) { const m = new Map(); for (const d of lists.flat()) if (d?.date && d.count?.length === 96 && !(m.get(d.date)?.end > d.end)) m.set(d.date, d); return [...m.values()].sort((a, b) => a.date < b.date ? -1 : 1).slice(-5); }
+export const todayItems = (d, de = {}) => d.topics.map((t, i) => ({ id: `n${d.date.replaceAll('-', '')}_${i}`, jd: dayStart(d) + t.t, title: de[t.title] || t.title, orig: t.title, sub: `${t.place}, ${t.media} Medien`, color: toneColor(d, t.tone), lon: t.lon })).sort((a, b) => b.jd - a.jd);
 
 const H = (iso, title, sub, dir) => ({ jd: jdOf(Date.parse(iso)), title, sub, dir, color: [.42, .74, 1] });
 export const HISTORY = [
@@ -41,6 +43,12 @@ export const HISTORY = [
   H('1936-08-01T15:00Z', 'Olympische Spiele in Berlin', 'eine der ersten großen Fernsehübertragungen'),
 ].map((h, i) => ({ ...h, id: 'h' + i }));
 
+// Überschriften übersetzen: MyMemory, ein freier Dienst ohne Anmeldung. Gesendet wird nur die öffentliche Überschrift.
+export async function translate(title) {
+  const r = await fetch('https://api.mymemory.translated.net/get?' + new URLSearchParams({ q: title, langpair: 'autodetect|de' }), { signal: AbortSignal.timeout(12000) }), j = await r.json(), t = j.responseData?.translatedText;
+  if (!r.ok || +j.responseStatus !== 200 || j.quotaFinished || !t) throw Error(`Übersetzung: ${j.responseStatus || r.status}`);
+  return t.replace(/&#39;|&#039;/g, '’').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+}
 // Eigene Nachrichten: nur im Browser gespeichert
 const KEY = 'starspace.eigene';
 export const ownItem = (text, to, ms) => ({ id: 'm' + ms, jd: jdOf(ms), title: text, to, color: [.55, 1, .78] });

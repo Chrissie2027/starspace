@@ -41,11 +41,11 @@ const S = {
   oberon: { name: 'Oberon', kind: 'Mond', parent: 'uranus', r: 761.4, col: [.65, .6, .57], text: 'Der äußerste große Uranusmond.' },
   triton: { name: 'Triton', kind: 'Mond', parent: 'neptune', r: 1353.4, col: [.95, .85, .82], text: 'Umkreist Neptun rückwärts. Vermutlich ein eingefangener Zwergplanet.' },
   charon: { name: 'Charon', kind: 'Mond', parent: 'pluto', r: 606, col: [.7, .67, .65], text: 'Halb so groß wie Pluto. Beide kreisen um einen Punkt zwischen ihnen.' },
-  voyager1: { name: 'Voyager 1', kind: 'Raumsonde', r: .002, text: 'Das fernste Objekt, das Menschen je gebaut haben. 1977 gestartet, seit dem 18. November 2026 mehr als einen Lichttag von der Erde entfernt.' },
-  voyager2: { name: 'Voyager 2', kind: 'Raumsonde', r: .002, text: 'Die einzige Sonde, die alle vier Riesenplaneten besucht hat.' },
-  pioneer10: { name: 'Pioneer 10', kind: 'Raumsonde', r: .002, text: 'Flog 1973 als erste Sonde am Jupiter vorbei. Kontakt zuletzt 2003.' },
-  newhorizons: { name: 'New Horizons', kind: 'Raumsonde', r: .002, text: 'Flog 2015 an Pluto vorbei und reist weiter durch den Kuipergürtel.' },
-  jwst: { name: 'James-Webb-Teleskop', kind: 'Raumsonde', parent: 'earth', r: .01, text: 'Blickt aus 1,5 Millionen Kilometern Abstand zur Erde fast bis zu den ersten Galaxien zurück.' },
+  voyager1: { name: 'Voyager 1', kind: 'Raumsonde', r: .0061, text: 'Das fernste Objekt, das Menschen je gebaut haben. 1977 gestartet, seit dem 18. November 2026 mehr als einen Lichttag von der Erde entfernt.' },
+  voyager2: { name: 'Voyager 2', kind: 'Raumsonde', r: .0061, text: 'Die einzige Sonde, die alle vier Riesenplaneten besucht hat.' },
+  pioneer10: { name: 'Pioneer 10', kind: 'Raumsonde', r: .0041, text: 'Flog 1973 als erste Sonde am Jupiter vorbei. Kontakt zuletzt 2003.' },
+  newhorizons: { name: 'New Horizons', kind: 'Raumsonde', r: .0016, text: 'Flog 2015 an Pluto vorbei und reist weiter durch den Kuipergürtel.' },
+  jwst: { name: 'James-Webb-Teleskop', kind: 'Raumsonde', parent: 'earth', r: .0105, text: 'Blickt aus 1,5 Millionen Kilometern Abstand zur Erde fast bis zu den ersten Galaxien zurück.' },
 };
 
 const STAR = {
@@ -95,13 +95,13 @@ export function buildCatalog(hz, namedStars) {
   const push = o => { list.push(o); by[o.id] = o; return o; };
   for (const [id, b] of Object.entries(S)) {
     const probe = b.kind === 'Raumsonde';
-    const o = push({ ...b, id, kind: b.kind || 'Planet', r: b.r * km, view: probe ? 3e9 : null, solar: true, probe, body: !probe, group: 'Sonnensystem', pos: [0, 0, 0], parent: b.parent || (id === 'sun' ? null : 'sun') });
+    const o = push({ ...b, id, kind: b.kind || 'Planet', r: b.r * km, view: probe ? b.r * km * 4.2 : null, solar: true, probe, body: !probe, group: 'Sonnensystem', pos: [0, 0, 0], parent: b.parent || (id === 'sun' ? null : 'sun') });
     if (b.flat) o.flat = b.flat;
-    if (id === 'jwst') o.view = 4e6;
     const e = hz.elements[id];
     if (e) { o.el = orbitBasis(e.A * km, e.EC, e.IN * D2R, e.OM * D2R, e.W * D2R); o.M0 = e.MA * D2R; o.n = e.N * D2R; }
     if (probe) { const v = hz.vectors[id]; o.p0 = mul(ecl(v.X, v.Y, v.Z), km); o.v0 = mul(ecl(v.VX, v.VY, v.VZ), km); }
   }
+  push({ id: 'human', name: 'Ein Mensch', kind: 'Mensch', r: .85, view: 8, pos: [0, 0, 0], up: [0, 1, 0], group: 'Erde', text: 'Eine von über acht Milliarden. Dieser Mensch steht auf dem Tempelhofer Feld in Berlin.' });
   const m = hz.elements.emb;
   by.earth.el = orbitBasis(m.A * km, m.EC, m.IN * D2R, m.OM * D2R, m.W * D2R); by.earth.M0 = m.MA * D2R; by.earth.n = m.N * D2R;
   for (const s of namedStars) {
@@ -128,6 +128,8 @@ const moonEl = jd => {           // mittlere Mondbahn mit Knoten- und Apsidendre
   const o = orbitBasis(384400e3, .0549, 5.1454 * r, (125.1228 - .0529538083 * d) * r, (318.0634 + .1643573223 * d) * r);
   return [o, (115.3654 + 13.0649929509 * d) * r];
 };
+export const PLACE = { lat: 52.4738, lon: 13.4022 };      // Tempelhofer Feld, Berlin
+export const TURN = 360.9856235 * D2R;                     // Erddrehung je Tag
 export function updateSolar(cat, jd) {
   const dt = (jd - EPOCH) * 86400, { by, list } = cat;
   const [mo, mm] = moonEl(jd), mE = solveE(mm, mo.e), moon = onOrbit(mo, mE);
@@ -140,6 +142,9 @@ export function updateSolar(cat, jd) {
     if (o.id === 'earth') p = mad(p, moon, -.0121505);
     o.pos = add(base, p);
   }
+  by.earth.pole3 = bodyAxes(by.earth, jd)[1];
+  const h = by.human, [x, n, z] = bodyAxes(by.earth, jd), a = PLACE.lat * D2R, l = PLACE.lon * D2R, o = add(mul(x, Math.cos(l)), mul(z, -Math.sin(l)));
+  h.up = add(mul(o, Math.cos(a)), mul(n, Math.sin(a))); h.north = add(mul(o, -Math.sin(a)), mul(n, Math.cos(a))); h.east = cross(h.north, h.up); h.pos = mad(by.earth.pos, h.up, by.earth.r + h.r);
 }
 // Wolken drehen mit der Erde und ziehen im Westwind (rund 10 m/s) langsam nach Osten voraus. Anteil einer Umdrehung.
 export const cloudDrift = jd => ((jd - EPOCH) * .0216 % 1 + 1) % 1;
