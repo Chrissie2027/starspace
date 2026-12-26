@@ -2,6 +2,8 @@
 
 Eine 3D-Reise im wahren Maßstab: von einem einzelnen Menschen in Berlin über die Erde, das Sonnensystem, die nächsten Sterne, die Milchstraße und ihre Nachbargalaxien bis zum Rand des beobachtbaren Universums.
 
+**Online ansehen: https://chrissie2027.github.io/starspace/**
+
 ## Starten
 
     npm start          # dann http://localhost:8080 öffnen (anderer Port: PORT=9000 npm start)
