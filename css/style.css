@@ -13,7 +13,7 @@ button:disabled{opacity:.45;cursor:default}
 h1,h2,p,dl,dd,ul{margin:0}h1{font-size:clamp(36px,5vw,52px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
 h2{font-size:23px;line-height:1.2;font-weight:750}
 header{position:fixed;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 18px;pointer-events:none;z-index:3}
-header *{pointer-events:auto}nav{display:flex;gap:8px}#home{border:0;background:none;font-weight:800;font-size:18px;padding:4px 0;white-space:nowrap}
+header *{pointer-events:auto}nav{display:flex;gap:8px;align-items:center}nav button{white-space:nowrap}#vol{width:92px;accent-color:var(--us);cursor:pointer}#home{border:0;background:none;font-weight:800;font-size:18px;padding:4px 0;white-space:nowrap}
 .intro #home,.intro nav,.intro #ladder,.intro #read,.intro #flight,.intro #labels,.intro #card{display:none}
 #intro{display:none}.intro #intro{display:block;position:fixed;left:max(6vw,20px);bottom:max(9vh,28px);max-width:min(470px,calc(100vw - 40px));z-index:2}
 #intro p{margin:16px 0 22px;font-size:17px;text-shadow:0 0 14px #000}#intro div{display:flex;gap:10px;flex-wrap:wrap}#intro #load{font-size:14px;color:var(--dim);margin:14px 0 0;min-height:21px}
@@ -77,9 +77,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog form{display:contents}dialog 
 
 #light{max-height:calc(100% - 146px);overflow:auto}
 @media(min-width:701px){#tour{left:auto;right:18px;transform:none;width:min(410px,calc(100vw - 300px))}#tour button{padding:4px 13px}.intro #intro{max-width:min(470px,46vw)}}
-@media(max-width:1000px){#flight{max-width:calc(100vw - 300px)}#read{width:250px}#read strong{font-size:26px}#card{width:270px}}
+@media(max-width:1000px){#helpBtn span{display:none}#flight{max-width:calc(100vw - 300px)}#read{width:250px}#read strong{font-size:26px}#card{width:270px}}
 @media(max-width:700px){
- header{padding:8px 12px}#home{font-size:0;width:0;padding:0}nav{margin-left:auto}nav{gap:5px}nav button{padding:4px 9px;font-size:14px}
+ #intro div{gap:7px}#intro button{padding:4px 11px;font-size:14px}
+ header{padding:8px 12px}#home{font-size:0;width:0;padding:0}nav{margin-left:auto}nav{gap:5px}nav button{padding:4px 9px;font-size:14px}#vol{display:none}
  #ladder{left:6px;top:64px;bottom:264px}#read{left:14px;bottom:122px;width:calc(100vw - 28px);pointer-events:none}#read strong{font-size:25px;margin-bottom:4px}#read dl div{margin-top:1px;display:flex;gap:6px;font-size:13px}
  #flight{left:10px;right:10px;bottom:10px;max-width:none;justify-content:flex-start;gap:6px;font-size:13px}#flight button,#flight select{padding:4px 9px}#vel{min-width:96px}
  #news{right:10px;left:10px;top:62px;bottom:auto;max-height:50%;width:auto;padding:14px}body.newsing #ladder,body.lighting #ladder{display:none}#light{left:10px;right:10px;top:62px;width:auto;padding:14px}#lTime{font-size:40px}#lText{display:none}#card{right:10px;left:10px;top:62px;width:auto;max-height:32%;padding:14px}#card dl div:nth-child(n+4){display:none}body:has(#card:not([hidden])) #ladder{display:none}.flying #card,.flying #read dl,#date,label span{display:none}.flying #ladder{display:block!important}#hint{bottom:250px;width:max-content}

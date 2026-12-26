@@ -19,14 +19,16 @@
     <button id="tourBtn">Tour</button>
     <button id="newsBtn" aria-pressed="false">Nachrichten</button>
     <button id="goalsBtn" aria-expanded="false">Ziele</button>
-    <button id="helpBtn" aria-expanded="false">Hilfe &amp; Quellen</button>
+    <button id="helpBtn" aria-expanded="false">Hilfe<span> &amp; Quellen</span></button>
+    <button id="musicBtn" aria-pressed="false" title="Ruhige Musik an oder aus (Taste M)">Musik</button>
+    <input id="vol" type="range" min="0" max="1" step="0.01" aria-label="Lautstärke der Musik" title="Lautstärke" hidden>
   </nav>
 </header>
 
 <section id="intro">
   <h1>Wie klein wir sind</h1>
   <p>Alles, was Menschen je erlebt haben, geschah auf dieser Kugel. Flieg von hier bis an den Rand des beobachtbaren Universums. Alle Größen und Abstände sind maßstabsgetreu.</p>
-  <div><button id="start" class="main" disabled>Tour starten</button><button id="free" disabled>Selbst fliegen</button></div>
+  <div><button id="start" class="main" disabled>Tour starten</button><button id="free" disabled>Selbst fliegen</button><button id="music0" aria-pressed="false">Mit Musik</button></div>
   <p id="load" role="status">Lade Planeten …</p>
 </section>
 
@@ -104,6 +106,7 @@
     <div><dt>Q, E</dt><dd>rollen</dd></div>
     <div><dt>Umschalt</dt><dd>fünffaches Tempo</dd></div>
     <div><dt>H</dt><dd>Anzeigen aus- und einblenden</dd></div>
+    <div><dt>M</dt><dd>Musik an- und ausschalten</dd></div>
     <div><dt>O</dt><dd>Umlaufbahnen aus- und einblenden</dd></div>
   </dl>
   <h2>Was ist echt, was ist Modell?</h2>
@@ -112,6 +115,7 @@
   <p><b>Nachrichten:</b> Die Meldungen des Tages, ihre Uhrzeiten und Farben kommen aus dem Projekt Weltstimmung, das weltweite Online-Nachrichten auswertet. Ältere Tage stammen aus denselben GDELT-Rohdaten. Fremdsprachige Überschriften werden maschinell übersetzt. Dafür geht nur die öffentliche Überschrift an den Dienst MyMemory. Dargestellt ist, wie weit eine Sendung gekommen wäre, die im Moment der Meldung startet. Fernsehsignale werden mit der Entfernung rasch schwächer: Mit unserer eigenen Technik wären sie schon nach wenigen Lichtjahren kaum noch zu empfangen. Eigene Nachrichten werden nicht wirklich gefunkt. Sie bleiben in diesem Browser gespeichert und zeigen, wie weit ein echtes Signal seit dem Absenden gekommen wäre.</p>
   <p><b>Am Boden:</b> Die Luftbilder von Berlin sind echt, der Mensch ist ein 3D-Modell. Am Boden ist es immer Tag, auch wenn es dort gerade Nacht ist. Die Modelle von Voyager, Pioneer 10 und James Webb stammen von der NASA, New Horizons ist vereinfacht nachgebaut.</p>
   <p><b>Andromeda:</b> Ihre Scheibe stammt aus echten Aufnahmen in Ultraviolett und Infrarot, zurückgerechnet auf die Draufsicht. Die Farben sind nachempfunden, die Dicke ist modelliert.</p>
+  <p><b>Musik:</b> Sie entsteht live im Browser und wird offener und leerer, je weiter du dich von der Erde entfernst. Im echten Weltall wäre es still.</p>
   <p><b>Vereinfacht:</b> Sehr große Entfernungen sind heutige (mitbewegte) Entfernungen. Weil sich das All ausdehnt, sind sie größer als die Laufzeit des Lichts in Lichtjahren. Planetenstellungen gelten gut für einige Jahrzehnte um heute, Mondstellungen für einige Wochen. Leuchtpunkte zeigen, wo etwas ist, wenn es selbst zu klein zum Sehen wäre.</p>
   <h2>Quellen</h2>
   <ul id="src"></ul>

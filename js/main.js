@@ -4,6 +4,7 @@ import { Universe } from './render.js';
 import { Rig } from './camera.js';
 import { STOPS } from './tour.js';
 import { LightRide, clock } from './light.js';
+import { Player } from './music.js';
 import { TURN, PLACE } from './catalog.js';
 import { SOURCE, HISTORY, translate, mergeDays, parsePage, todayItems, ringColors, dayStart, radius, arrivals, when, msOf, ownItem, loadOwn, saveOwn } from './news.js';
 
@@ -30,11 +31,13 @@ async function boot() {
   const T = (n, f) => uni.load(n, f).then(t => { uni.setTextures(); return t; });
   await Promise.all([T('earth_day', 'earth_day.jpg'), T('earth_clouds', 'earth_clouds.jpg'), T('earth_night', 'earth_night.jpg'), T('sun', 'sun.jpg'), T('moon', 'moon.jpg')]);
   introView(); uiSetup(); requestAnimationFrame(loop);
-  const jobs = [Promise.all([text('data/news.json'), text('data/titel_de.json')]).then(([n, t]) => { news.de = JSON.parse(t); setDays(JSON.parse(n), false); }), text('data/models.json').then(t => uni.micro.addModels(JSON.parse(t))), uni.micro.loadGround(), uni.load('m31', 'andromeda.webp').then(t => uni.addAndromeda(t)), text('data/human.json').then(t => uni.micro.loadHuman(JSON.parse(t))), csv('data/stars.csv').then(r => uni.addStars(r)), T('sky', 'milkyway_sky.jpg'), T('mw', 'milkyway_top.jpg').then(t => uni.addMilkyWay(t)),
+  const fine = Math.max(screen.width, screen.height) > 1000;              // große Bildschirme bekommen die feinen Milchstraßenbilder, Handys die sparsamen
+  const jobs = [Promise.all([text('data/news.json'), text('data/titel_de.json')]).then(([n, t]) => { news.de = JSON.parse(t); setDays(JSON.parse(n), false); }), text('data/models.json').then(t => uni.micro.addModels(JSON.parse(t))), uni.micro.loadGround(), uni.load('m31', 'andromeda.webp').then(t => uni.addAndromeda(t)), text('data/human.json').then(t => uni.micro.loadHuman(JSON.parse(t))), csv('data/stars.csv').then(r => uni.addStars(r)), T('sky', 'milkyway_sky.jpg'), T('mw', fine ? 'milkyway_top4k.webp' : 'milkyway_top.jpg').then(t => uni.addMilkyWay(t)),
     csv('data/galaxies.csv').then(r => uni.addGalaxies(r)), csv('data/sdss.csv').then(r => uni.addDeep(r)), csv('data/asteroids.csv').then(r => uni.addAsteroids(r)), T('cmb', 'cmb.jpg'), T('saturn_ring', 'saturn_ring.png'),
     ...'mercury venus mars jupiter saturn uranus neptune'.split(' ').map(n => T(n, n + '.jpg'))];
   const bad = (await Promise.allSettled(jobs)).filter(r => r.status === 'rejected'); ready = true; $('start').disabled = $('free').disabled = false;
   say(bad.length ? `${bad.length} Datei(en) fehlen, der Rest funktioniert.` : ''); bad.forEach(b => console.error(b.reason)); B.dataset.ready = 1;
+  if (fine) uni.fineSky('milkyway_sky8k.webp').catch(e => console.warn('Feines Himmelsbild fehlt:', e.message));      // im Hintergrund, der Start wartet nicht darauf
 }
 function resize() { uni.resize(innerWidth, innerHeight); }
 
@@ -125,7 +128,7 @@ function readout() {
   $('rBack').textContent = out ? 'noch nie angekommen' : t < .001 ? 'weniger als 1 Millisekunde' : dur(t);
   $('rSeenRow').hidden = t < 60; const p = PAST.find(a => y >= a[0]);
   $('rSeen').textContent = out ? 'gar nicht' : p ? p[1] : y >= 2 ? `im Jahr ${Math.round(2000 + (jd - 2451545) / 365.25 - y)}` : `wie sie vor ${dur(t).replace('Jahre', 'Jahren').replace('Tage', 'Tagen')} war`;
-  if (!sliding) $('scale').value = Math.log10(Math.max(alt, 2.5)); const lg = Math.log10(Math.max(alt, 1)); ticks.forEach(k => k.el.classList.toggle('past', k.l <= lg));
+  if (!sliding) $('scale').value = Math.log10(Math.max(alt, 2.5)); const lg = Math.log10(Math.max(alt, 1)); ticks.forEach(k => k.el.classList.toggle('past', k.l <= lg)); music.depth(lg);
   if (rig.mode === 'fly') { const v = rig.speed; $('vel').textContent = v < .05 * C ? `${num(v / 1000)} km/s` : `${big(v / C)} c`; $('vel').title = 'c = Lichtgeschwindigkeit'; }
   $('date').textContent = new Date((jd - 2440587.5) * 86400000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
@@ -248,7 +251,7 @@ function newsFrame() {
 }
 
 // ---------- Schleife ----------
-let last = 0, tick = 0, nearD = null;
+let last = 0, tick = 0, nearD = null, music;
 let slow = 0, fast = 0;
 function loop(ts) {
   requestAnimationFrame(loop); const raw = ts - last;
@@ -287,6 +290,10 @@ let hintT; function hint(t) { $('hint').textContent = t; $('hint').hidden = fals
 function startFly() { if (stop >= 0) endTour(); B.classList.remove('intro'); rig.shift = 0; rig.fly(); mode(); }
 function uiSetup() {
   const v = $('view'), P = new Map(); let pinch = 0, moved = 0;
+  const V = $('vol'), swap = () => music.set(!music.on);
+  music = new Player(store, m => { for (const b of [$('musicBtn'), $('music0')]) b.setAttribute('aria-pressed', m.on); V.hidden = !m.on; V.value = m.vol; }); music.show(music);
+  $('musicBtn').onclick = $('music0').onclick = swap; V.oninput = () => music.volume(+V.value); V.onchange = () => $('view').focus();
+  for (const n of ['click', 'keydown']) addEventListener(n, () => { if (music.on && !music.m) music.play(); }, { once: true });      // gemerkte Musik beginnt mit der ersten Handlung
   $('start').onclick = () => tour(0); $('free').onclick = () => { go('earth'); hint(matchMedia('(pointer:coarse)').matches ? 'Ziehen dreht, zwei Finger ändern den Abstand. Mit „Fliegen“ steuerst du selbst.' : 'Ziehen dreht, das Mausrad ändert den Abstand. Mit W A S D fliegst du frei.'); }; $('tourBtn').onclick = () => tour(0); $('home').onclick = () => go('earth');
   $('tNext').onclick = next; $('tPrev').onclick = () => tour(stop - 1); $('tEnd').onclick = endTour;
   $('cardX').onclick = () => card(false); $('mFly').onclick = startFly; $('mOrbit').onclick = () => { if (rig.mode === 'fly') { const n = nearD.o || cat.by.earth; sel = n; const s = n.body || n.star ? n.r : 0; rig.travel(n, Math.max(len(sub(rig.pos, n.pos)), s * 1.2), norm(sub(rig.pos, n.pos)), calm); card(true); } mode(); };
@@ -316,7 +323,7 @@ function uiSetup() {
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox' || document.querySelector('dialog[open]')) return;
     if (MOVE.includes(e.code)) { if (!ready) return; if (rig.mode !== 'fly') startFly(); rig.keys.add(e.code); } else if (e.code.startsWith('Shift')) rig.keys.add(e.code);
-    else if (e.code === 'KeyH') B.classList.toggle('bare'); else if (e.code === 'KeyO') { hideOrb = !hideOrb; uni.showOrbits = !hideOrb; }
+    else if (e.code === 'KeyH') B.classList.toggle('bare'); else if (e.code === 'KeyM') { if (!e.repeat) music.set(!music.on); } else if (e.code === 'KeyO') { hideOrb = !hideOrb; uni.showOrbits = !hideOrb; }
     else if (stop >= 0 && e.code === 'ArrowRight') next(); else if (stop > 0 && e.code === 'ArrowLeft') tour(stop - 1); else if (e.code === 'Escape' && B.classList.contains('bare')) B.classList.remove('bare');
   });
   addEventListener('keyup', e => rig.keys.delete(e.code)); addEventListener('blur', () => { rig.keys.clear(); rig.thrust = 0; });
@@ -347,6 +354,6 @@ function uiSetup() {
   L.onclick = e => { const b = e.target.closest('button'); if (b) { $('goals').close(); b.dataset.id === 'licht' ? startLight() : go(b.dataset.id); } };
   for (const d of document.querySelectorAll('dialog')) d.onclick = e => { if (e.target === d) d.close(); };
   $('src').innerHTML = [['https://ssd.jpl.nasa.gov/horizons/', 'NASA/JPL Horizons', 'Bahnen von Planeten, Monden und Raumsonden'], ['https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html', 'JPL Small-Body Database', 'Asteroiden und Kuipergürtel'], ['https://github.com/astronexus/HYG-Database', 'HYG-Datenbank v4.1, David Nash', 'Sterne, CC BY-SA 4.0'], ['https://doi.org/10.1088/0004-6256/145/4/101', 'Karachentsev u. a. 2013', 'nahe Galaxien (UNGC)'], ['https://doi.org/10.1088/0067-0049/199/2/26', 'Huchra u. a. 2012', '2MASS Redshift Survey, über VizieR'], ['https://www.sdss.org/dr18/', 'Sloan Digital Sky Survey DR18', 'ferne Galaxien und Quasare'], [SOURCE, 'Weltstimmung', 'Nachrichten des Tages aus GDELT'], ['https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract', 'Sullivan u. a. 1978', 'Reichweite unserer Fernsehsignale'], ['https://gdi.berlin.de/', 'Geoportal Berlin, TrueDOP 2024', 'Luftbilder, dl-de/zero-2-0'], ['https://s2maps.eu/', 'Sentinel-2 cloudless 2016 von EOX IT Services GmbH', 'Satellitenbilder, enthält veränderte Copernicus-Sentinel-Daten 2016, CC BY 4.0'], ['https://science.nasa.gov/3d-resources/', 'NASA 3D Resources', 'Modelle der Raumsonden'], ['https://github.com/microsoft/Microsoft-Rocketbox', 'Microsoft Rocketbox', 'Modell des Menschen, MIT-Lizenz'], ['https://galex.stsci.edu/', 'NASA GALEX', 'Andromeda im Ultraviolett, über CDS hips2fits'], ['https://irsa.ipac.caltech.edu/Missions/wise.html', 'NASA/JPL-Caltech WISE', 'Andromeda im Infrarot, über CDS hips2fits'], ['https://mymemory.translated.net/', 'MyMemory', 'Übersetzung der Überschriften'], ['https://www.solarsystemscope.com/textures/', 'Solar System Scope', 'Planetenkarten, CC BY 4.0'], ['https://svs.gsfc.nasa.gov/4851/', 'NASA/GSFC Scientific Visualization Studio', 'Milchstraßenpanorama aus Gaia-Daten'], ['https://commons.wikimedia.org/wiki/File:Artist%E2%80%99s_impression_of_the_Milky_Way.jpg', 'NASA/JPL-Caltech/ESO/R. Hurt', 'Karte der Milchstraße'], ['https://commons.wikimedia.org/wiki/File:WMAP_2012.png', 'NASA/WMAP Science Team', 'kosmische Hintergrundstrahlung, neu eingefärbt'], ['https://science.nasa.gov/mission/voyager/voyager-1/voyager-1-what-is-a-light-day/', 'NASA Voyager', 'ein Lichttag Abstand'], ['https://science.nasa.gov/solar-system/oort-cloud/facts', 'NASA Science', 'Oortsche Wolke']].map(([u, n, t]) => `<li><a href="${u}" target="_blank" rel="noopener">${n}</a>: ${t}</li>`).join('');
-  window.__app = { setRate, STOPS, startLight, get light() { return light; }, news, openNews, go, tour, rig, cat, uni, step, get jd() { return jd; }, get stop() { return stop; } };
+  window.__app = { music, setRate, STOPS, startLight, get light() { return light; }, news, openNews, go, tour, rig, cat, uni, step, get jd() { return jd; }, get stop() { return stop; } };
 }
 boot().catch(e => { console.error(e); say(location.protocol === 'file:' ? 'Bitte über den kleinen Server starten: npm start' : `Start fehlgeschlagen: ${e.message}`); });

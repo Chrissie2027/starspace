@@ -5,7 +5,10 @@ from PIL import Image
 raw,out=sys.argv[1:3]
 jobs=[['magick',f'{raw}/8k_earth_daymap.jpg','-strip','-resize','4096x2048','-quality','84',f'{out}/earth_day.jpg'],
 ['magick',f'{raw}/mw_sky4k.exr','-evaluate','subtract','0.6%','-evaluate','multiply','2.2','-set','colorspace','RGB','-colorspace','sRGB','-strip','-quality','86',f'{out}/milkyway_sky.jpg'],
-['magick',f'{raw}/mw_clean.jpg','-strip','-resize','2048x2048','-quality','86',f'{out}/milkyway_top.jpg']]
+['magick',f'{raw}/mw_clean.jpg','-strip','-resize','2048x2048','-quality','86',f'{out}/milkyway_top.jpg'],
+ # feine Fassungen für große Bildschirme; mw_sky8k.exr = milkyway_2020_8k_gal.exr, je Bildpunkt viermal dunkler als die 4k-Datei
+ ['magick',f'{raw}/mw_clean.jpg','-strip','-filter','Lanczos','-resize','4096x4096','-unsharp','0x0.8+0.6+0.01','-define','webp:method=6','-quality','82',f'{out}/milkyway_top4k.webp'],
+ ['magick',f'{raw}/mw_sky8k.exr','-evaluate','multiply','8.8','-evaluate','subtract','1.32%','-set','colorspace','RGB','-colorspace','sRGB','-strip','-define','webp:method=4','-quality','60',f'{out}/milkyway_sky8k.webp']]
 for a in 'sun mercury moon mars jupiter saturn uranus neptune'.split(): jobs.append(['cp',f'{raw}/2k_{a}.jpg',f'{out}/{a}.jpg'])
 jobs+=[['cp',f'{raw}/2k_venus_atmosphere.jpg',f'{out}/venus.jpg'],['cp',f'{raw}/2k_earth_nightmap.jpg',f'{out}/earth_night.jpg'],['cp',f'{raw}/2k_earth_clouds.jpg',f'{out}/earth_clouds.jpg'],['cp',f'{raw}/2k_saturn_ring_alpha.png',f'{out}/saturn_ring.png']]
 ps=[sp.Popen(j) for j in jobs]; assert not any(p.wait() for p in ps)

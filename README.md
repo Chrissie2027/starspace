@@ -27,6 +27,10 @@ Fremdsprachige Überschriften stehen übersetzt in `data/titel_de.json`. Neue ü
 
 Beim Öffnen wird der aktuelle Tag direkt von der Weltstimmung-Seite gelesen (`js/news.js` liest das dort eingebettete `const DATA`). Geht das nicht, gilt der gespeicherte Stand `data/news.json`, zu erneuern mit `npm run news`. Ändert sich das Datenformat der Weltstimmung, muss `parsePage` angepasst werden.
 
+## Musik
+
+„Musik“ (Taste M) schaltet ruhige, live erzeugte Klangflächen ein. Es gibt keine Musikdateien, alles entsteht in `js/music.js` über Web Audio. Die Akkorde wechseln mit dem Abstand zur Erde. Schalter und Lautstärke merkt sich der Browser, beim ersten Besuch ist die Musik aus.
+
 ## Aufbau
 
 | Pfad | Inhalt |
@@ -37,6 +41,7 @@ Beim Öffnen wird der aktuelle Tag direkt von der Weltstimmung-Seite gelesen (`j
 | `js/render.js` | alles Sichtbare (WebGL über Three.js) |
 | `js/micro.js` | Nahansicht in Metern: Boden, Mensch, Raumsonden |
 | `js/light.js` | Lichtflug |
+| `js/music.js` | Musik |
 | `js/news.js` | Nachrichtenwellen: Tagesdaten, historische Sendungen, Ankunftszeiten |
 | `js/tour.js` | Stationen und Texte der Tour |
 | `js/main.js` | Laden, Anzeigen, Bedienung |
@@ -55,7 +60,7 @@ Positionen werden in Metern mit doppelter Genauigkeit und der Sonne als Nullpunk
 - Sloan Digital Sky Survey DR18: ferne Galaxien und Quasare
 - Weltstimmung / GDELT 2.0: Nachrichten des Tages
 - Solar System Scope, CC BY 4.0: Planetenkarten (Erde verkleinert)
-- NASA/GSFC Scientific Visualization Studio, Deep Star Maps 2020: Milchstraßenpanorama (aufgehellt)
+- NASA/GSFC Scientific Visualization Studio, Deep Star Maps 2020: Milchstraßenpanorama (aufgehellt, große Bildschirme laden die feine Fassung nach)
 - NASA/JPL-Caltech/ESO/R. Hurt: Milchstraßenkarte
 - NASA/WMAP Science Team: Hintergrundstrahlung (umprojiziert, neu eingefärbt)
 - Geoportal Berlin, TrueDOP 2024, dl-de/zero-2-0: Luftbilder von Berlin
@@ -79,4 +84,4 @@ Was gemessen und was modelliert ist, steht in der App unter „Hilfe & Quellen�
     node tools/build_human.mjs raw/mensch <three-paket> .
     node tools/build_models.mjs raw/modelle data/models.json
 
-`tools/browser/` enthält die Playwright-Skripte für Bedienungstests und Bildraten. `bugs.mjs` prüft früher behobene Fehler, `crawl.mjs` sucht neue (alle Ziele, fehlende Dateien, Zufallsaktionen). Pfade zu Playwright und Chromium sind auf diesen Rechner zugeschnitten, der Server muss auf Port 8080 laufen.
+`tools/browser/` enthält die Playwright-Skripte für Bedienungstests und Bildraten. `bugs.mjs` prüft früher behobene Fehler, `music.mjs` prüft Schalter und Klang der Musik, `crawl.mjs` sucht neue (alle Ziele, fehlende Dateien, Zufallsaktionen). Pfade zu Playwright und Chromium sind auf diesen Rechner zugeschnitten, der Server muss auf Port 8080 laufen.

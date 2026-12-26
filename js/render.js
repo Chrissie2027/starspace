@@ -33,6 +33,13 @@ export class Universe {
   }
   load(name, file) { return new Promise((ok, no) => this.loader.load(`textures/${file}`, t => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; this.tex[name] = t; ok(t); }, undefined, no)); }
 
+  async fineSky(file) {
+    if (this.r.capabilities.maxTextureSize < 8192 || !globalThis.createImageBitmap) return;
+    const a = await fetch(`textures/${file}`); if (!a.ok) throw Error(`${file}: ${a.status}`);
+    const t = new THREE.Texture(await createImageBitmap(await a.blob(), { imageOrientation: 'flipY' })); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
+    this.r.initTexture(t); t.image.close(); const old = this.tex.sky; this.tex.sky = t; this.setTextures(); old?.dispose();
+  }
+
   // --- Himmel von innen: Milchstraßenpanorama ---
   makeSky() {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48), mat({
@@ -149,15 +156,17 @@ export class Universe {
   }
   // Milchstraße: Teilchen nach der Helligkeit der NASA/JPL-Karte verteilt
   addMilkyWay(tex) {
-    const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(tex.image, 0, 0, N, N);
-    const px = g.getImageData(0, 0, N, N).data, W = 43000, n = 46000, p = new Float32Array(n * 3), c = new Float32Array(n * 4); let i = 0, guard = 0;
+    const N = 1536, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(tex.image, 0, 0, N, N); tex.anisotropy = 16;
+    const px = g.getImageData(0, 0, N, N).data, W = 43000, n = 90000, B = 7000, p = new Float32Array(n * 3), c = new Float32Array(n * 4); let i = 0, guard = 0;
+    // Verdickung in der Mitte: weiche, schwache Lichtflecken, ein abgeflachter Ball um das Zentrum
+    for (; i < B; i++) { const r = 250 + Math.abs(gauss()) ** 1.4 * 1250, a = rand() * 6.283, z = rand() * 2 - 1, q = Math.sqrt(1 - z * z), f = .004 + r * 9e-6; p.set([r * q * Math.cos(a), r * q * Math.sin(a), r * z * .75], i * 3); c.set([f, f * .8, f * .54, 420], i * 4); }
     while (i < n && guard++ < 6e6) {
       const u = rand(), v = rand(), k = ((v * N | 0) * N + (u * N | 0)) * 4, L = (px[k] + px[k + 1] + px[k + 2]) / 765;
-      if (rand() > Math.pow(L, 1.7) * 1.5) continue;
-      const y = -(u - .5) * W, x = -(v - .5) * W, R = Math.hypot(x, y), bulge = Math.exp(-((R / 2300) ** 2)), z = gauss() * (130 + 850 * bulge) * (rand() < .1 ? 2.4 : 1);
+      if (rand() > Math.pow(L, 2.2) * 2.2) continue;
+      const y = -(u - .5) * W, x = -(v - .5) * W, R = Math.hypot(x, y), bulge = Math.exp(-((R / 2300) ** 2)), z = gauss() * (110 + 500 * bulge) * (rand() < .1 ? 2.4 : 1);
       p.set([x, y, z], i * 3);
-      const m = Math.max(px[k], px[k + 1], px[k + 2], 1), sat = q => (q / m) ** 1.5, q = (.027 + .068 * L) * (rand() < .02 ? 4 : 1);
-      const warm = [1, .8, .56]; c.set([0, 1, 2].map(j => (sat(px[k + j]) * (1 - bulge * .7) + warm[j] * bulge * .7) * q).concat(180 + 330 * rand()), i * 4); i++;
+      const m = Math.max(px[k], px[k + 1], px[k + 2], 1), sat = q => (q / m) ** 1.4, q = rand() < .03 ? .75 : .1 + .2 * L;        // viele feine Sterne, wenige helle
+      const warm = [1, .8, .56]; c.set([0, 1, 2].map(j => (sat(px[k + j]) * (1 - bulge * .7) + warm[j] * bulge * .7) * q).concat(38 + 34 * rand()), i * 4); i++;
     }
     this.mw = new THREE.Points(buf({ position: [p.subarray(0, i * 3), 3], color: [c.subarray(0, i * 4), 4] }), this.cloudMat());
     this.mw.material.uniforms.rot.value.set(GX[0], GY[0], GZ[0], GX[1], GY[1], GZ[1], GX[2], GY[2], GZ[2]); this.mw.frustumCulled = false; this.mid.add(this.mw);
