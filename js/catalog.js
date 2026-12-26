@@ -67,7 +67,7 @@ const STAR = {
 const GAL = {
   lmc: ['Große Magellansche Wolke', 80.894, -69.756, .0499, 4.9, 'irr', 35, 120, 'Eine Begleitgalaxie der Milchstraße, am Südhimmel mit bloßem Auge sichtbar.'],
   smc: ['Kleine Magellansche Wolke', 13.187, -72.829, .0624, 2.9, 'irr', 60, 45, 'Die kleinere Nachbarin der Großen Magellanschen Wolke.'],
-  m31: ['Andromedagalaxie', 10.685, 41.269, .77, 23.3, 'spiral', 77, 37, 'Die nächste große Galaxie. Ihr Licht, das wir heute sehen, startete vor 2,5 Millionen Jahren, als die ersten Menschen der Gattung Homo lebten.'],
+  m31: ['Andromedagalaxie', 10.685, 41.269, .77, 23.3, 'spiral', -77, 37, 'Die nächste große Galaxie. Ihr Licht, das wir heute sehen, startete vor 2,5 Millionen Jahren, als die ersten Menschen der Gattung Homo lebten.'],
   m33: ['Dreiecksgalaxie', 23.462, 30.66, .85, 9.2, 'spiral', 54, 23, 'Die drittgrößte Galaxie der Lokalen Gruppe.'],
   m81: ['Bodes Galaxie (M81)', 148.888, 69.065, 3.6, 14, 'spiral', 58, 157, 'Eine prächtige Spirale im Großen Bären.'],
   cena: ['Centaurus A', 201.365, -43.019, 3.8, 14, 'ell', 45, 35, 'Die nächste Radiogalaxie, mit einem aktiven Schwarzen Loch im Zentrum.'],

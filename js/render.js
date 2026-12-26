@@ -131,6 +131,22 @@ export class Universe {
       m.frustumCulled = false; m.userData = o; this.far.add(m); this.models.push(m);
     }
   }
+  // Andromeda: echte Aufnahmen, auf die Scheibe zurückgerechnet (tools/build_andromeda.py). Bild rechts = Südwest, oben = Nordwest
+  addAndromeda(tex) {
+    const m = this.models.find(x => x.userData.id === 'm31'), N = 1024, H = 1.05, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(tex.image, 0, 0, N, N);
+    const px = g.getImageData(0, 0, N, N).data, n = 60000, B = 9000, p = new Float32Array(n * 3), c = new Float32Array(n * 4); let i = 0, guard = 0;
+    for (; i < B; i++) { const r = .012 + Math.abs(gauss()) ** 1.6 * .075, a = rand() * 6.283, z = rand() * 2 - 1, q = Math.sqrt(1 - z * z); p.set([r * q * Math.cos(a), r * q * Math.sin(a), r * z * .68], i * 3); const f = .011 + r * .06; c.set([f, f * .8, f * .54, .034], i * 4); }
+    while (i < n && guard++ < 8e6) {
+      const u = rand(), v = rand(), k = ((v * N | 0) * N + (u * N | 0)) * 4, L = (px[k] + px[k + 1] + px[k + 2]) / 765; if (rand() > L ** 1.6 * 1.4) continue;
+      const f = (rand() < .03 ? .8 : .1 + .16 * L) / Math.max(px[k], px[k + 1], px[k + 2], 1); p.set([(.5 - u) * 2 * H, (v - .5) * 2 * H, gauss() * .008], i * 3); c.set([px[k] * f, px[k + 1] * f, px[k + 2] * f, .0035 + rand() * .003], i * 4); i++;
+    }
+    m.geometry = buf({ position: [p.subarray(0, i * 3), 3], color: [c.subarray(0, i * 4), 4] });
+    const geo = buf({ position: [new Float32Array([-H, -H, 0, H, -H, 0, H, H, 0, -H, H, 0]), 3], uv: [new Float32Array([1, 1, 0, 1, 0, 0, 1, 0]), 2] }); geo.setIndex([0, 1, 2, 0, 2, 3]); const U = m.material.uniforms; tex.anisotropy = 16;
+    this.m31 = new THREE.Mesh(geo, mat({ depthTest: false, blending: ADD, side: THREE.DoubleSide, uniforms: { map: { value: tex }, off: U.off, rot: U.rot, s: U.s, k: U.k },
+      vertexShader: 'uniform vec3 off;uniform mat3 rot;uniform float s;varying vec2 u;varying vec3 v,n;void main(){u=uv;n=rot*vec3(0.,0.,1.);v=rot*position*s+off;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}',
+      fragmentShader: 'uniform sampler2D map;uniform float k;varying vec2 u;varying vec3 v,n;void main(){float e=abs(dot(normalize(v),normalize(n)));gl_FragColor=vec4(texture2D(map,u).rgb*k*smoothstep(0.,.12,e),1.);}' }));
+    this.m31.frustumCulled = false; this.far.add(this.m31); this.m31.userData = m;
+  }
   // Milchstraße: Teilchen nach der Helligkeit der NASA/JPL-Karte verteilt
   addMilkyWay(tex) {
     const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(tex.image, 0, 0, N, N);
@@ -322,6 +338,7 @@ export class Universe {
     }
     const out = smooth(25 * KPC, 350 * KPC, dGC);
     for (const m of this.models) { const o = m.userData, off = sub(o.pos, cam), d = len(off), u = m.material.uniforms, size = o.r / d * ppr; m.visible = size > .6 && (out > .001 || inside > .5 || size > 4); V3(u.off.value, off, MPC); u.s.value = o.r / MPC; u.px.value = px; u.k.value = smooth(.6, 4, size) * (inside > .5 ? (o.id === 'm31' ? .25 : 0) : 1); if (!u.k.value) m.visible = false; }
+    if (this.m31) this.m31.visible = this.m31.userData.visible;
     if (this.gals) { const u = this.gals.material.uniforms; V3(u.off.value, neg, MPC); u.dpr.value = this.dpr; u.ppr.value = ppr; u.k.value = out * (1 - .95 * smooth(150 * MPC, 3000 * MPC, dSun)); u.lim.value = 17 + 2 * smooth(3 * MPC, 40 * MPC, dSun) + 5 * Math.log10(Math.max(1, dSun / (30 * MPC))); this.gals.visible = out > .001; }
     if (this.deep) { const u = this.deep.material.uniforms, k = smooth(40 * MPC, 500 * MPC, dSun); V3(u.off.value, neg, MPC); u.dpr.value = this.dpr; u.k.value = k * (1. - .72 * smooth(3000 * MPC, 30000 * MPC, dSun)); u.view.value = Math.max(dSun / MPC, 500); this.deep.visible = k > .001; }
     const ek = smooth(2500 * MPC, 14000 * MPC, dSun), isIn = dSun < EDGE; this.edge.forEach((e, i) => { const u = e.material.uniforms; e.visible = ek > .001 && !!u.map.value && !(i === 1 && isIn); u.k.value = ek * (i ? 1 : .8); u.inside.value = isIn ? 1 : 0; e.matrix.makeBasis(new THREE.Vector3(...GX), new THREE.Vector3(...GZ), new THREE.Vector3(...mul(GY, -1))).setPosition(...mul(neg, 1 / MPC)); });

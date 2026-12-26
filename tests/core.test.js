@@ -35,3 +35,7 @@ const { LightRide } = await import('../js/light.js');
 test('Lichtflug dauert gut acht Minuten und endet an der Erde', () => {
   const l = new LightRide(cat); assert.ok(l.total > 480 && l.total < 510, l.total); let n = 0, ends = 0; l.speed = 60; while (!l.done && n++ < 1e4) ends += l.step(.016); assert.equal(ends, 1); assert.ok(Math.abs(off(l.pos, cat.by.earth.pos) - cat.by.earth.r) < 1e3); assert.deepEqual(l.marks().map(m => m[1] < l.total + 1), [true, true, true]);
 });
+test('Andromeda: Nordwestseite der Scheibe liegt uns näher, Neigung 77 Grad', () => {
+  const o = cat.by.m31, s = M.norm(o.pos), n = M.sub(M.radec(0, 90), M.mul(s, M.dot(s, M.radec(0, 90)))), nw = M.mul(o.basis[1], -1);
+  assert.ok(M.dot(nw, n) > 0 && M.dot(nw, s) < 0); assert.ok(Math.abs(Math.abs(M.dot(o.basis[2], s)) - Math.cos(77 * M.D2R)) < 1e-6);
+});

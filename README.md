@@ -62,6 +62,7 @@ Positionen werden in Metern mit doppelter Genauigkeit und der Sonne als Nullpunk
 - Sentinel-2 cloudless 2016 (s2maps.eu) von EOX IT Services GmbH, enthält veränderte Copernicus-Sentinel-Daten 2016, CC BY 4.0: Satellitenbilder (aufgehellt)
 - NASA 3D Resources: Modelle von Voyager, Pioneer 10 und James Webb (vereinfacht)
 - Microsoft Rocketbox, MIT (`vendor/ROCKETBOX-LICENSE.txt`): Modell des Menschen (Female_Adult_05, Haltung und Texturen angepasst)
+- NASA GALEX (FUV) und NASA/JPL-Caltech WISE (3,4 und 12 µm), Ausschnitte über CDS hips2fits: Andromeda, auf die Scheibenebene zurückgerechnet
 - MyMemory: Übersetzung neuer Überschriften
 - Three.js (MIT), Overpass (OFL)
 
@@ -74,6 +75,7 @@ Was gemessen und was modelliert ist, steht in der App unter „Hilfe & Quellen�
     python3 tools/build_data.py raw/kataloge data
     python3 tools/build_textures.py raw/bilder textures
     python3 tools/fetch_ground.py <ordner>       # Luft- und Satellitenbilder, danach aufgehellt
+    python3 tools/build_andromeda.py raw/andromeda textures/andromeda.webp
     node tools/build_human.mjs raw/mensch <three-paket> .
     node tools/build_models.mjs raw/modelle data/models.json
 
