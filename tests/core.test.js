@@ -23,3 +23,7 @@ test('Reisen über 20 Größenordnungen kommen exakt und ohne Sprünge an', () =
   }
 });
 test('Zahlenformat', () => { assert.equal(M.dist(384400e3), '384.000 km'); assert.equal(M.dur(499), '8,3 Minuten'); assert.equal(M.big(2.5e6), '2,5 Mio.'); });
+test('Erde und Wolken drehen beide nach Osten, Wolken nur wenig schneller', () => {
+  const h = 1 / 24, [x0, pole] = K.bodyAxes(cat.by.earth, M.EPOCH), [x1] = K.bodyAxes(cat.by.earth, M.EPOCH + h), ground = M.dot(M.cross(x0, x1), pole) / M.D2R;
+  assert.ok(ground > 14 && ground < 16, `${ground}`); const c = (K.cloudDrift(M.EPOCH + h) - K.cloudDrift(M.EPOCH)) * 360; assert.ok(c > 0 && c < 1, `${c}`);
+});

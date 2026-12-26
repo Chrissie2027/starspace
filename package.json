@@ -1,1 +1,1 @@
-{ "name": "starspace", "version": "1.0.0", "private": true, "type": "module", "scripts": { "start": "node tools/serve.js", "test": "node --test tests/core.test.js" } }
+{ "name": "starspace", "version": "1.0.0", "private": true, "type": "module", "scripts": { "news": "node tools/fetch_news.js", "start": "node tools/serve.js", "test": "node --test tests/core.test.js tests/news.test.js" } }

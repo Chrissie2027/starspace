@@ -1,12 +1,13 @@
-import { AU, LY, PC, KPC, MPC, C, EDGE, GC, GZ, YEAR, add, sub, mul, mad, len, norm, dot, cross, clamp, smooth, big, num, dist, dur, lookback } from './math.js';
+import { AU, LY, PC, KPC, MPC, C, EDGE, GC, GZ, YEAR, add, sub, mul, mad, len, norm, dot, cross, clamp, smooth, big, num, dist, dur, lookback, radec } from './math.js';
 import { buildCatalog, updateSolar } from './catalog.js';
 import { Universe } from './render.js';
 import { Rig } from './camera.js';
 import { STOPS } from './tour.js';
+import { SOURCE, HISTORY, parsePage, todayItems, ringColors, dayStart, radius, arrivals, when, msOf, ownItem, loadOwn, saveOwn } from './news.js';
 
 const $ = id => document.getElementById(id), B = document.body, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nowJD = () => Date.now() / 86400000 + 2440587.5;
-let jd = nowJD(), rate = 1, cat, uni, rig, sel = null, ready = false, clock = 0, stop = -1, stopT = 0, sliding = false, bytes = 0, hideOrb = false;
+let jd = nowJD(), rate = 1, cat, uni, rig, sel = null, ready = false, stop = -1, stopT = 0, sliding = false, bytes = 0, hideOrb = false;
 
 // ---------- Laden ----------
 const say = s => { $('load').textContent = s; };
@@ -27,7 +28,7 @@ async function boot() {
   const T = (n, f) => uni.load(n, f).then(t => { uni.setTextures(); return t; });
   await Promise.all([T('earth_day', 'earth_day.jpg'), T('earth_clouds', 'earth_clouds.jpg'), T('earth_night', 'earth_night.jpg'), T('sun', 'sun.jpg'), T('moon', 'moon.jpg')]);
   introView(); uiSetup(); requestAnimationFrame(loop);
-  const jobs = [csv('data/stars.csv').then(r => uni.addStars(r)), T('sky', 'milkyway_sky.jpg'), T('mw', 'milkyway_top.jpg').then(t => uni.addMilkyWay(t)),
+  const jobs = [text('data/news.json').then(t => setDay(JSON.parse(t), false)), csv('data/stars.csv').then(r => uni.addStars(r)), T('sky', 'milkyway_sky.jpg'), T('mw', 'milkyway_top.jpg').then(t => uni.addMilkyWay(t)),
     csv('data/galaxies.csv').then(r => uni.addGalaxies(r)), csv('data/sdss.csv').then(r => uni.addDeep(r)), csv('data/asteroids.csv').then(r => uni.addAsteroids(r)), T('cmb', 'cmb.jpg'), T('saturn_ring', 'saturn_ring.png'),
     ...'mercury venus mars jupiter saturn uranus neptune'.split(' ').map(n => T(n, n + '.jpg'))];
   const bad = (await Promise.allSettled(jobs)).filter(r => r.status === 'rejected'); ready = true; $('start').disabled = $('free').disabled = false;
@@ -51,8 +52,9 @@ function viewOf(o, s) {
 }
 const viewDist = o => Math.max(1, .95 * innerHeight / innerWidth) * (o.view || (o.ring ? o.r * 6.5 : o.star || o.id === 'sun' ? o.r * 9 : o.r * 4.5));
 function go(id, s) {
-  const o = cat.by[id]; if (!o) return; sel = o; B.classList.remove('intro'); rig.shift = 0;
-  rig.travel(o, s?.d || viewDist(o), viewOf(o, s), calm); mode(); if (!s) { endTour(); card(true); } $('view').focus({ preventScroll: true });
+  const o = cat.by[id]; if (!o) return; sel = o; news.follow = false; news.pending = null; B.classList.remove('intro'); rig.shift = 0;
+  if (s) { news.show = s.news ? 'today' : null; }
+  rig.travel(o, s?.news ? newsDist() : s?.d || viewDist(o), viewOf(o, s), calm); mode(); if (!s) { endTour(); card(true); } $('view').focus({ preventScroll: true });
 }
 
 // ---------- Tour ----------
@@ -62,7 +64,7 @@ function tour(i) {
   $('tProg').innerHTML = STOPS.map((_, k) => `<i class="${k <= stop ? 'on' : ''}"></i>`).join('');
   if (s.rate === 1) jd = nowJD(); setRate(s.rate); go(s.o, s);
 }
-function endTour() { if (stop < 0) return; stop = -1; B.classList.remove('touring'); $('tour').hidden = true; jd = nowJD(); setRate(1); rig.drift = 0; card(true); }
+function endTour() { if (stop < 0) return; news.show = news.open; stop = -1; B.classList.remove('touring'); $('tour').hidden = true; jd = nowJD(); setRate(1); rig.drift = 0; card(true); }
 const next = () => stop === STOPS.length - 1 ? endTour() : tour(stop + 1);
 function setRate(r) { rate = r; $('time').value = String([...$('time').options].some(o => +o.value === r) ? r : 86400); if ($('time').value !== String(r)) $('time').selectedIndex = -1; }
 
@@ -73,6 +75,7 @@ function card(show) {
   $('cKind').textContent = o.kind; $('cName').textContent = o.name; $('cText').textContent = o.text; facts();
 }
 function facts() {
+  if (!sel) return;
   const o = sel, e = cat.by.earth, d = len(sub(o.pos, e.pos)), f = [], sand = 1e-3 / 12742e3, sized = !o.probe && !o.far || o.id === 'virgo';
   const shell = ['oort', 'radio', 'edge'].includes(o.id), D = shell ? o.r : d;
   if (sized) { const q = 2 * o.r / 12742e3; f.push(['Durchmesser', dist(2 * o.r) + (o.id === 'earth' ? '' : q >= 1 ? `, ${big(q)}-mal die Erde` : `, ${num(q * 100, 2)} % der Erde`)]); }
@@ -126,18 +129,81 @@ function labels() {
     const px = o.body || o.star ? o.r / cd * uni.ppr : 0; if (px > uni.h * .8 && o.id !== 'earth') continue; if (px > uni.h * .45) continue;
     want.push({ o, k, x: p[0], y: p[1], px });
   }
-  want.sort((a, b) => b.k - a.k); const taken = [...document.querySelectorAll('#ladder,#read,#card,#tour,#flight,header nav')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => [r.left, r.top, r.width, r.height]), used = new Set();
+  for (const i of newsItems()) { const R = radius(i, jd), p = R && uni.project(mad(cat.by.earth.pos, waveDir(i), R), cam); if (!p || p[0] < 0 || p[0] > uni.w || p[1] < 0 || p[1] > uni.h || R / p[2] * uni.ppr < 30) continue; const y = new Date(msOf(i.jd)); want.push({ o: { id: i.id, wave: true, name: `${news.show !== 'history' ? clockT(i.jd) : y.getFullYear()} ${i.title}`.slice(0, 40) }, k: i.id === news.sel ? 950 : 380, x: p[0], y: p[1], px: 0 }); }
+  want.sort((a, b) => b.k - a.k); const taken = [...document.querySelectorAll('#ladder,#read,#card,#news,#tour,#flight,header nav')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => [r.left, r.top, r.width, r.height]), used = new Set();
   for (const w of want) {
-    const o = w.o, us = o.id === 'earth', gx = o.galaxy || o.id === 'milkyway' ? Math.min(o.r / len(sub(o.pos, cam)) * uni.ppr * .62, uni.h * .3) : 0, off = w.px * .72 + (w.px > 6 ? 2 : 0); const x = w.x + (us && w.px < 9 ? 0 : off), y = w.y - 13 + gx - (w.px > 6 ? w.px * .72 : 0), W = o.name.length * 7.6 + 22 + (us ? 70 : 0);
+    const o = w.o, us = o.id === 'earth', gx = o.galaxy || o.id === 'milkyway' ? Math.min(o.r / len(sub(o.pos, cam)) * uni.ppr * .62, uni.h * .3) : 0, W0 = o.wave ? 240 : 0, off = w.px * .72 + (w.px > 6 ? 2 : 0); const x = w.x + (us && w.px < 9 ? 0 : off), y = w.y - 13 + gx - (w.px > 6 ? w.px * .72 : 0), W = Math.min(W0 || 1e4, o.name.length * 7.6 + 22 + (us ? 70 : 0));
     if (!us && taken.some(t => x < t[0] + t[2] && x + W > t[0] && y < t[1] + (t[3] || 21) && y + 21 > t[1])) continue; taken.push([x, y, W]); used.add(o.id);
-    let el = els.get(o.id); if (!el) { el = document.createElement('b'); el.textContent = us ? 'Erde, hier sind wir' : o.name; el.dataset.id = o.id; el.className = us ? 'us' : o.kind === 'Mond' ? 'moon' : o.solar && o.kind !== 'Planet' && o.id !== 'sun' ? 'minor' : ''; $('labels').append(el); els.set(o.id, el); }
-    if (us) el.classList.toggle('near', w.px > 9); el.classList.toggle('on', o === sel); el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; el.hidden = false;
+    let el = els.get(o.id); if (!el) { el = document.createElement('b'); el.textContent = us ? 'Erde, hier sind wir' : o.name; el.dataset.id = o.id; el.className = us ? 'us' : o.wave ? 'wave' : o.kind === 'Mond' ? 'moon' : o.solar && o.kind !== 'Planet' && o.id !== 'sun' ? 'minor' : ''; $('labels').append(el); els.set(o.id, el); }
+    if (us) el.classList.toggle('near', w.px > 9); el.classList.toggle('on', o === sel || o.id === news.sel); el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; el.hidden = false;
   }
   for (const [id, el] of els) if (!used.has(id)) el.hidden = true;
 }
 function nearest() {
   let d = 3e26, o = null; for (const x of cat.list) { if (x.noLabel) continue; const solid = x.body || x.star || x.hole, q = Math.max(len(sub(x.pos, rig.pos)) - (solid ? x.r : 0), solid ? x.r * .01 : x.probe ? 50 : x.r * .02); if (q < d) { d = q; o = x; } }
   return { d, o };
+}
+
+// ---------- Nachrichten ----------
+const news = { open: null, show: null, day: null, live: false, items: [], sel: null, asked: 0, own: [], follow: false };
+const store = (() => { try { return localStorage; } catch { return { getItem: () => null, setItem() { throw 0; } }; } })();
+function setDay(d, live) {
+  news.day = d; news.live = live; uni.setDay(d.count, ringColors(d)); const old = news.today?.find(i => i.id === news.sel)?.title;
+  news.today = todayItems(d); for (const [id, el] of els) if (id[0] === 'n' && /^n\d/.test(id)) { el.remove(); els.delete(id); }
+  if (news.open === 'today') { const k = news.today.find(i => i.title === old) || news.today[0]; news.sel = k?.id; newsList(); }
+}
+async function refreshNews() {
+  if (Date.now() - news.asked < 6e5) return; news.asked = Date.now();
+  try { const r = await fetch(SOURCE, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw Error(r.status); setDay(parsePage(await r.text()), true); } catch (e) { console.info('Weltstimmung nicht erreichbar, gespeicherter Stand bleibt:', e.message); }
+}
+const newsItems = () => news.show === 'today' ? news.today || [] : news.show === 'history' ? HISTORY : news.show === 'own' ? news.own : [], picked = () => newsItems().find(i => i.id === news.sel);
+const newsR = () => news.day ? Math.max((jd - dayStart(news.day)) * 86400 * C, 40 * AU) : 100 * AU, newsDist = () => newsR() * 1.9 * Math.max(1, innerHeight / innerWidth);
+function openNews(m) {
+  if (stop >= 0) endTour(); $('hint').hidden = true; news.open = news.show = m; B.classList.remove('intro'); rig.shift = 0; B.classList.toggle('newsing', !!m); $('news').hidden = !m; $('newsBtn').setAttribute('aria-pressed', !!m);
+  if (!m) return; jd = nowJD(); setRate(1); $('nToday').setAttribute('aria-pressed', m === 'today'); $('nHist').setAttribute('aria-pressed', m === 'history'); $('nOwn').setAttribute('aria-pressed', m === 'own'); $('nForm').hidden = m !== 'own'; news.follow = false;
+  if (m === 'today') refreshNews(); news.sel = m === 'today' ? news.today?.[0]?.id : HISTORY.find(h => h.title.includes('Mond')).id; newsList(); $('news').scrollTop = 0;
+  if (m === 'own') { news.sel = news.own[0]?.id; newsList(); watchOwn(); return; }
+  sel = cat.by.sun; rig.travel(sel, m === 'today' ? newsDist() : 260 * LY * Math.max(1, innerHeight / innerWidth), m === 'today' ? norm([.25, .78, .57]) : norm([.5, .35, .8]), calm); mode();
+}
+// Eigene Nachricht: Blick auf die Erde, der Ausschnitt wächst mit der Welle mit
+const ownDist = () => { const i = picked(); return Math.max(1.5e9, i ? radius(i, jd) * 3.2 : 0) * Math.max(1, innerHeight / innerWidth); };
+function watchOwn() { sel = cat.by.earth; rig.travel(sel, ownDist(), sunny(sel, 50, .7), calm); news.follow = true; mode(); }
+function sendOwn() {
+  const t = $('nText').value.trim().replace(/\s+/g, ' '); if (!t) return;
+  const near = rig.focus === cat.by.earth && !rig.trip && rig.mode === 'orbit' && rig.d < 3e9, go = () => {
+    jd = nowJD(); setRate(1); const i = ownItem(t, $('nTo').value, Date.now()); news.own.unshift(i); news.sel = i.id; const kept = saveOwn(store, news.own); newsList(); if (!kept) $('nNote').textContent = 'Dieser Browser erlaubt kein Speichern. Die Nachricht verschwindet beim Schließen.'; toWay();
+  };
+  $('nText').value = ''; draft(); $('nText').blur(); if (near) { rig.dGoal = ownDist0(); news.follow = true; go(); } else { news.sel = null; jd = nowJD(); setRate(1); watchOwn(); news.pending = go; }
+}
+const toWay = () => $('news').scrollTo({ top: $('nSel').offsetTop, behavior: calm ? 'auto' : 'smooth' });
+const ownDist0 = () => 1.5e9 * Math.max(1, innerHeight / innerWidth), draft = () => { try { store.setItem('starspace.entwurf', $('nText').value); } catch {} };
+const clockT = j => new Date(msOf(j)).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+function newsList() {
+  const t = news.open === 'today', d = news.day; $('nList').innerHTML = newsItems().map(i => `<button data-id="${i.id}" aria-pressed="${i.id === news.sel}"><time>${t || news.open === 'own' ? clockT(i.jd) : new Date(msOf(i.jd)).getFullYear()}</time><span>${esc(i.title)}<i>${esc(news.open === 'own' ? `${new Date(msOf(i.jd)).toLocaleDateString('de-DE')}, an ${cat.by[i.to]?.name || 'alle'}` : i.sub)}</i></span></button>`).join('');
+  $('nInfo').textContent = news.open === 'own' ? (news.own.length ? 'Deine Nachrichten:' : 'Dein Signal startet mit Lichtgeschwindigkeit in alle Richtungen. Zum Mond braucht es 1,3 Sekunden.') : !t ? 'Jede Kugel ist eine Sendung, die sich seit diesem Tag mit Lichtgeschwindigkeit ausbreitet.' : d ? `${big(d.n)} Meldungen vom ${d.date.split('-').reverse().join('.')} bis ${clockT(dayStart(d) + d.end)} Uhr${news.live ? '' : ' (gespeicherter Stand)'}. Jeder Ring ist eine Viertelstunde, hell heißt viele Meldungen. Blau klingt negativer als der Tagesdurchschnitt, Gold durchschnittlich, Rosa positiver.` : 'Keine Tagesdaten vorhanden.';
+  $('nNote').innerHTML = t ? `Aus <a href="${SOURCE}" target="_blank" rel="noopener">Weltstimmung</a>. Gezeigt ist, wie weit eine Sendung gekommen wäre, die im Moment der Meldung startet.` : 'Gezeigt ist, wie weit das Signal gelaufen ist. Empfangen könnte man es mit unserer Technik schon nach wenigen Lichtjahren kaum noch, so schwach wird es.';
+  if (news.open === 'own') $('nNote').textContent = 'Das ist eine Simulation, es wird nichts wirklich gefunkt. Deine Nachrichten bleiben in diesem Browser.';
+  newsWay();
+}
+const WAY = ['moon', 'sun', 'mars', 'jupiter', 'saturn', 'neptune', 'voyager1', 'sProximaCentauri', 'sSirius', 'sVega', 'sArcturus', 'sAldebaran', 'sRegulus', 'sSpica', 'sAlcyone', 'sgra', 'm31'];
+function newsWay() {
+  const i = picked(); $('nSel').hidden = !i; $('nDel').hidden = news.open !== 'own'; if (!i) return; const R = radius(i, jd), e = cat.by.earth.pos, A = arrivals(i, WAY.map(id => ({ name: cat.by[id].name, d: len(sub(cat.by[id].pos, e)) })));
+  $('nTitle').textContent = i.title; $('nNow').innerHTML = R ? `<strong>${dist(R)}</strong> weit gekommen, seit ${esc(dur(R / C).replace(/Tage$/, 'Tagen').replace(/Jahre$/, 'Jahren'))} unterwegs` : news.open === 'own' ? '<strong>gerade gesendet</strong>' : 'noch nicht gesendet';
+  const to = news.open === 'own' && cat.by[i.to]; if (to) { const s = len(sub(to.pos, e)) / C / 86400; $('nNow').innerHTML += `<br>Ankunft bei ${esc(to.name)}: <b>${when(i.jd + s, jd)}</b><br>Früheste Antwort: <b>${when(i.jd + 2 * s, jd)}</b>`; }
+  const k = A.findIndex(a => a.d > R), n = k < 0 ? A.length : k; $('nWay').innerHTML = A.slice(Math.max(0, n - 3), n + 4).map(a => `<li class="${a.d <= R ? 'in' : ''}"><span>${esc(a.name)}</span><span>${when(a.jd, jd)}</span></li>`).join('');
+}
+const golden = k => { const z = .75 - k * .17, a = k * 2.4; return [Math.sqrt(1 - z * z) * Math.cos(a), z, Math.sqrt(1 - z * z) * Math.sin(a)]; };
+const waveDir = i => news.show === 'today' ? [Math.cos(i.lon * Math.PI / 180), 0, -Math.sin(i.lon * Math.PI / 180)] : i.dir ? radec(...i.dir) : golden(Math.max(0, newsItems().indexOf(i)) % 9);
+function ride() {                          // Kamera reist kurz vor der Wellenfront mit
+  const i = picked(); if (!i || !radius(i, jd)) return; const dir = news.show === 'today' ? norm(sub(cat.by.voyager1.pos, cat.by.earth.pos)) : waveDir(i), o = { r: 1, get pos() { return mad(cat.by.earth.pos, dir, radius(i, jd)); } };
+  news.follow = false; sel = null; rig.travel(o, radius(i, jd) * .06, norm(add(dir, [0, .22, 0])), calm); mode(); if (news.show === 'today') setRate(600); $('view').focus();
+}
+function newsFrame() {
+  if (!rig.trip && news.pending) { const f = news.pending; news.pending = null; f(); }
+  if (news.open === 'own' && news.follow && !rig.trip && rig.mode === 'orbit' && stop < 0) rig.dGoal = Math.max(rig.dGoal, ownDist());
+  const I = newsItems().slice(0, 9); if (!news.show) { uni.news = null; return; }
+  const t = news.show === 'today', d = news.day, s = t && d ? (jd - dayStart(d)) * 86400 : 0;
+  uni.news = { day: t && d && s > 0 ? { a0: s, a1: Math.max(0, s - d.end * 86400) } : null, waves: I.filter(i => !t || (i.id === news.sel && stop < 0)).map(i => ({ R: radius(i, jd), color: i.color, on: i.id === news.sel })) };
 }
 
 // ---------- Schleife ----------
@@ -150,17 +216,17 @@ function loop(ts) {
   const dt = Math.min((ts - last) / 1000 || 0, .1); last = ts; step(dt);
 }
 function step(dt) {
-  clock += dt * Math.min(rate, 600); const old = rig.mode === 'fly' && nearD?.o?.solar ? [...nearD.o.pos] : null, ref = nearD?.o;
+  const old = rig.mode === 'fly' && nearD?.o?.solar ? [...nearD.o.pos] : null, ref = nearD?.o;
   jd = clamp(jd + dt * rate / 86400, 2433282.5, 2488069.5); updateSolar(cat, jd);
   if (old && nearD.d < ref.r * 200) rig.pos = add(rig.pos, sub(ref.pos, old));      // beim Fliegen mit dem nahen Himmelskörper mitziehen
-  nearD = nearest(); rig.drift = !calm && (stop >= 0 || B.classList.contains('intro')) ? .012 : 0; rig.update(dt, nearD);
+  nearD = nearest(); rig.drift = !calm && (stop >= 0 || B.classList.contains('intro')) ? -.012 : 0; rig.update(dt, nearD);
   // Im Startbild rückt die Erde nach rechts neben den Text
-  const c = uni.cam, wide = innerWidth > 1000, sh = rig.shift && innerWidth > 800 ? .2 : stop >= 0 && wide ? -.07 : 0, ty = stop >= 0 && !wide ? .13 : rig.shift && innerWidth <= 800 ? .2 : 0; uni.sx = (uni.sx ?? sh) + (sh - (uni.sx ?? sh)) * Math.min(1, dt * 2); uni.sy = (uni.sy ?? ty) + (ty - (uni.sy ?? ty)) * Math.min(1, dt * 2);
+  const c = uni.cam, wide = innerWidth > 1000, sh = rig.shift && innerWidth > 800 ? .2 : stop >= 0 && wide ? -.07 : news.open && innerWidth > 800 ? -.1 : 0, ty = news.open && innerWidth <= 700 ? -.2 : stop >= 0 && !wide ? .13 : rig.shift && innerWidth <= 800 ? .2 : 0; uni.sx = (uni.sx ?? sh) + (sh - (uni.sx ?? sh)) * Math.min(1, dt * 2); uni.sy = (uni.sy ?? ty) + (ty - (uni.sy ?? ty)) * Math.min(1, dt * 2);
   c.setViewOffset(uni.w, uni.h, -uni.sx * uni.w, uni.sy * uni.h, uni.w, uni.h);
   if (B.classList.contains('intro')) uni.showOrbits = false; else if (uni.showOrbits === false && !hideOrb) uni.showOrbits = true;
-  uni.render(rig.pos, rig.q, jd, sel, clock);
+  newsFrame(); uni.render(rig.pos, rig.q, jd, sel);
   if (stop >= 0 && !rig.trip) { stopT += dt; if ($('tAuto').checked && stopT > 11 && stop < STOPS.length - 1) next(); }
-  if (!B.classList.contains('intro')) { labels(); if (tick++ % 6 === 0) readout(); if (tick % 60 === 0 && stop < 0 && !$('card').hidden) facts(); }
+  if (!B.classList.contains('intro')) { labels(); if (tick++ % 6 === 0) readout(); if (tick % 30 === 0 && news.open && stop < 0) newsWay(); if (tick % 36000 === 0 && news.open === 'today') refreshNews(); if (tick % 60 === 0 && stop < 0 && !$('card').hidden) facts(); }
 }
 
 // ---------- Bedienung ----------
@@ -174,7 +240,7 @@ function uiSetup() {
   $('cardX').onclick = () => card(false); $('mFly').onclick = startFly; $('mOrbit').onclick = () => { if (rig.mode === 'fly') { const n = nearD.o || cat.by.earth; sel = n; const s = n.body || n.star ? n.r : 0; rig.travel(n, Math.max(len(sub(rig.pos, n.pos)), s * 1.2), norm(sub(rig.pos, n.pos)), calm); card(true); } mode(); };
   $('speed').onchange = e => { rig.preset = e.target.value; rig.mult = 1; v.focus(); }; $('time').onchange = e => { rate = +e.target.value; v.focus(); }; $('date').onclick = () => { jd = nowJD(); };
   for (const [id, s] of [['fwd', 1], ['rev', -1]]) { const b = $(id); b.onpointerdown = e => { b.setPointerCapture(e.pointerId); rig.thrust = s; }; b.onpointerup = b.onpointercancel = () => { rig.thrust = 0; }; b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.code === 'Space' || e.code === 'Enter') rig.thrust = s; }; b.onkeyup = b.onblur = () => { rig.thrust = 0; }; }
-  v.onpointerdown = e => { v.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; v.focus({ preventScroll: true }); };
+  v.onpointerdown = e => { v.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; news.follow = false; v.focus({ preventScroll: true }); };
   v.onpointermove = e => {
     const a = P.get(e.pointerId); if (!a) return; const dx = e.clientX - a[0], dy = e.clientY - a[1]; P.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
     if (P.size === 1) { const k = rig.mode === 'fly' ? 1 / uni.ppr : 2.6 / uni.h; rig.rotate(dx * k, dy * k); }
@@ -185,11 +251,16 @@ function uiSetup() {
     uni.beginProject(); let hit = null; for (const { o } of uni.bodies) { const p = uni.project(o.pos, rig.pos); if (!p) continue; const r = Math.max(o.r / p[2] * uni.ppr, 0); if (r > 3 && Math.hypot(p[0] - e.clientX, p[1] - e.clientY) < r && (!hit || p[2] < hit.d)) hit = { o, d: p[2] }; }
     if (hit && hit.o !== sel) go(hit.o.id); else if (hit) card(true);
   };
-  v.onwheel = e => { e.preventDefault(); rig.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0022)); };
-  $('labels').onclick = e => { const id = e.target.dataset.id; if (id) go(id); }; $('labels').onwheel = v.onwheel; $('labels').addEventListener('wheel', e => e.preventDefault(), { passive: false });
+  v.onwheel = e => { e.preventDefault(); news.follow = false; rig.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0022)); };
+  $('labels').onclick = e => { const id = e.target.dataset.id; if (!id) return; if (/^[nhm]\d+$/.test(id)) { news.sel = id; newsList(); } else go(id); };
+  $('newsBtn').onclick = () => openNews(news.open ? null : 'today'); $('nX').onclick = () => openNews(null); $('nToday').onclick = () => openNews('today'); $('nHist').onclick = () => openNews('history'); $('nOwn').onclick = () => openNews('own');
+  news.own = loadOwn(store); $('nTo').innerHTML = WAY.map(id => `<option value="${id}">${esc(cat.by[id].name)}</option>`).join(''); $('nTo').value = 'sProximaCentauri'; $('nText').value = store.getItem('starspace.entwurf') || ''; $('nText').oninput = draft;
+  $('nForm').onsubmit = e => { e.preventDefault(); sendOwn(); }; $('nText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendOwn(); } };
+  $('nDel').onclick = () => { const id = news.sel; news.own = news.own.filter(i => i.id !== id); saveOwn(store, news.own); els.get(id)?.remove(); els.delete(id); news.sel = news.own[0]?.id; newsList(); }; $('nRide').onclick = ride;
+  $('nList').onclick = e => { const b = e.target.closest('button'); if (b) { news.sel = b.dataset.id; newsList(); if (news.open === 'own') watchOwn(); toWay(); } }; $('labels').onwheel = v.onwheel; $('labels').addEventListener('wheel', e => e.preventDefault(), { passive: false });
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyF', 'KeyQ', 'KeyE'];
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'checkbox' || document.querySelector('dialog[open]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox' || document.querySelector('dialog[open]')) return;
     if (MOVE.includes(e.code)) { if (!ready) return; if (rig.mode !== 'fly') startFly(); rig.keys.add(e.code); } else if (e.code.startsWith('Shift')) rig.keys.add(e.code);
     else if (e.code === 'KeyH') B.classList.toggle('bare'); else if (e.code === 'KeyO') { hideOrb = !hideOrb; uni.showOrbits = !hideOrb; }
     else if (stop >= 0 && e.code === 'ArrowRight') next(); else if (stop > 0 && e.code === 'ArrowLeft') tour(stop - 1); else if (e.code === 'Escape' && B.classList.contains('bare')) B.classList.remove('bare');
@@ -217,7 +288,7 @@ function uiSetup() {
   $('goalsBtn').onclick = () => { $('search').value = ''; fill(); $('goals').showModal(); }; $('helpBtn').onclick = () => $('help').showModal();
   L.onclick = e => { const b = e.target.closest('button'); if (b) { $('goals').close(); go(b.dataset.id); } };
   for (const d of document.querySelectorAll('dialog')) d.onclick = e => { if (e.target === d) d.close(); };
-  $('src').innerHTML = [['https://ssd.jpl.nasa.gov/horizons/', 'NASA/JPL Horizons', 'Bahnen von Planeten, Monden und Raumsonden'], ['https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html', 'JPL Small-Body Database', 'Asteroiden und Kuipergürtel'], ['https://github.com/astronexus/HYG-Database', 'HYG-Datenbank v4.1, David Nash', 'Sterne, CC BY-SA 4.0'], ['https://doi.org/10.1088/0004-6256/145/4/101', 'Karachentsev u. a. 2013', 'nahe Galaxien (UNGC)'], ['https://doi.org/10.1088/0067-0049/199/2/26', 'Huchra u. a. 2012', '2MASS Redshift Survey, über VizieR'], ['https://www.sdss.org/dr18/', 'Sloan Digital Sky Survey DR18', 'ferne Galaxien und Quasare'], ['https://www.solarsystemscope.com/textures/', 'Solar System Scope', 'Planetenkarten, CC BY 4.0'], ['https://svs.gsfc.nasa.gov/4851/', 'NASA/GSFC Scientific Visualization Studio', 'Milchstraßenpanorama aus Gaia-Daten'], ['https://commons.wikimedia.org/wiki/File:Artist%E2%80%99s_impression_of_the_Milky_Way.jpg', 'NASA/JPL-Caltech/ESO/R. Hurt', 'Karte der Milchstraße'], ['https://commons.wikimedia.org/wiki/File:WMAP_2012.png', 'NASA/WMAP Science Team', 'kosmische Hintergrundstrahlung, neu eingefärbt'], ['https://science.nasa.gov/mission/voyager/voyager-1/voyager-1-what-is-a-light-day/', 'NASA Voyager', 'ein Lichttag Abstand'], ['https://science.nasa.gov/solar-system/oort-cloud/facts', 'NASA Science', 'Oortsche Wolke']].map(([u, n, t]) => `<li><a href="${u}" target="_blank" rel="noopener">${n}</a>: ${t}</li>`).join('');
-  window.__app = { go, tour, rig, cat, uni, step, get jd() { return jd; }, get stop() { return stop; } };
+  $('src').innerHTML = [['https://ssd.jpl.nasa.gov/horizons/', 'NASA/JPL Horizons', 'Bahnen von Planeten, Monden und Raumsonden'], ['https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html', 'JPL Small-Body Database', 'Asteroiden und Kuipergürtel'], ['https://github.com/astronexus/HYG-Database', 'HYG-Datenbank v4.1, David Nash', 'Sterne, CC BY-SA 4.0'], ['https://doi.org/10.1088/0004-6256/145/4/101', 'Karachentsev u. a. 2013', 'nahe Galaxien (UNGC)'], ['https://doi.org/10.1088/0067-0049/199/2/26', 'Huchra u. a. 2012', '2MASS Redshift Survey, über VizieR'], ['https://www.sdss.org/dr18/', 'Sloan Digital Sky Survey DR18', 'ferne Galaxien und Quasare'], [SOURCE, 'Weltstimmung', 'Nachrichten des Tages aus GDELT'], ['https://ui.adsabs.harvard.edu/abs/1978Sci...199..377S/abstract', 'Sullivan u. a. 1978', 'Reichweite unserer Fernsehsignale'], ['https://www.solarsystemscope.com/textures/', 'Solar System Scope', 'Planetenkarten, CC BY 4.0'], ['https://svs.gsfc.nasa.gov/4851/', 'NASA/GSFC Scientific Visualization Studio', 'Milchstraßenpanorama aus Gaia-Daten'], ['https://commons.wikimedia.org/wiki/File:Artist%E2%80%99s_impression_of_the_Milky_Way.jpg', 'NASA/JPL-Caltech/ESO/R. Hurt', 'Karte der Milchstraße'], ['https://commons.wikimedia.org/wiki/File:WMAP_2012.png', 'NASA/WMAP Science Team', 'kosmische Hintergrundstrahlung, neu eingefärbt'], ['https://science.nasa.gov/mission/voyager/voyager-1/voyager-1-what-is-a-light-day/', 'NASA Voyager', 'ein Lichttag Abstand'], ['https://science.nasa.gov/solar-system/oort-cloud/facts', 'NASA Science', 'Oortsche Wolke']].map(([u, n, t]) => `<li><a href="${u}" target="_blank" rel="noopener">${n}</a>: ${t}</li>`).join('');
+  window.__app = { news, openNews, go, tour, rig, cat, uni, step, get jd() { return jd; }, get stop() { return stop; } };
 }
 boot().catch(e => { console.error(e); say(location.protocol === 'file:' ? 'Bitte über den kleinen Server starten: npm start' : `Start fehlgeschlagen: ${e.message}`); });

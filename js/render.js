@@ -1,7 +1,7 @@
 // Alles Sichtbare. Drei Ebenen mit eigenen Einheiten (Mpc, pc, 1000 km), jeweils relativ zur Kamera im Nullpunkt.
 import * as THREE from 'three';
 import { AU, LY, PC, KPC, MPC, EDGE, EPOCH, GC, GX, GY, GZ, D2R, add, sub, mul, mad, len, norm, dot, cross, clamp, smooth, solveE, onOrbit } from './math.js';
-import { bodyAxes } from './catalog.js';
+import { bodyAxes, cloudDrift } from './catalog.js';
 
 const U = 1e6, HEAD = '#include <common>\n#include <logdepthbuf_pars_vertex>\n', FHEAD = '#include <common>\n#include <logdepthbuf_pars_fragment>\n';
 const mat = o => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...o });
@@ -23,7 +23,7 @@ export class Universe {
     r.autoClear = false; r.setClearColor(0x000000, 1);
     this.cam = new THREE.PerspectiveCamera(50, 1, 1e-6, 1e13);
     this.far = new THREE.Scene(); this.mid = new THREE.Scene(); this.near = new THREE.Scene();
-    this.dpr = 1; this.makeSky(); this.makeEdge(); this.makeGalaxies(); this.makeShells(); this.makeBodies(); this.makeOrbits(); this.makeBeacons();
+    this.dpr = 1; this.makeSky(); this.makeEdge(); this.makeGalaxies(); this.makeShells(); this.makeBodies(); this.makeOrbits(); this.makeBeacons(); this.makeNews();
   }
   resize(w, h) {
     this.dpr = Math.min(devicePixelRatio || 1, 1.75) * (this.q ??= 1); this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false);
@@ -188,7 +188,7 @@ export class Universe {
           float l=dot(N,sun);vec3 day=texture2D(map,u).rgb*tint;float lit=smoothstep(-.04,.25,l)*(.25+.85*max(l,0.));
           vec3 c;
           #ifdef EARTH
-            float cl=texture2D(clouds,vec2(u.x+spin,u.y)).r;vec3 nt=texture2D(night,u).rgb;
+            float cl=texture2D(clouds,vec2(u.x-spin,u.y)).r;vec3 nt=texture2D(night,u).rgb;
             float sea=smoothstep(.02,.16,day.b-day.r);vec3 h=normalize(sun+V);day=mix(vec3(dot(day,vec3(.3,.5,.2))),pow(day,vec3(.9)),.82)*1.08+sea*pow(max(dot(N,h),0.),70.)*.45;
             c=mix(day,vec3(1.),cl*.9)*lit*1.12+nt*nt*vec3(1.5,1.2,.8)*smoothstep(.08,-.14,l)*(1.-.75*cl);
           #else
@@ -282,7 +282,32 @@ export class Universe {
       gl_FragColor=vec4(c*(1.-r*r),1.);}` })); this.beacons.frustumCulled = false; this.near.add(this.beacons);
   }
 
-  render(cam, q, jd, target, clock) {
+  // --- Nachrichtenwellen: Ringscheibe für den Tag, Kugelschalen für einzelne Sendungen ---
+  makeNews() {
+    const t = this.dayTex = new THREE.DataTexture(new Uint8Array(96 * 4), 96, 1); t.needsUpdate = true;
+    this.disk = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mat({ side: THREE.DoubleSide, blending: ADD, depthTest: true, uniforms: { map: { value: t }, a0: { value: 1 }, a1: { value: 0 }, k: { value: 0 } },
+      vertexShader: HEAD + `varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);
+      #include <logdepthbuf_vertex>
+      }`,
+      fragmentShader: FHEAD + `uniform sampler2D map;uniform float a0,a1,k;varying vec2 p;void main(){
+      #include <logdepthbuf_fragment>
+      float age=length(p)*a0;if(age>a0||age<a1)discard;float u=(a0-age)/86400.;vec4 c=texture2D(map,vec2(u,.5));float f=fract(u*96.);
+      float w=fwidth(u*96.);float line=mix(smoothstep(0.,.12,f)*smoothstep(1.,.88,f),.8,clamp(w*2.,0.,1.));gl_FragColor=vec4(c.rgb*(.25+.75*c.a)*(.35+.65*line)*k,1.);}` }));
+    this.disk.matrixAutoUpdate = false; this.disk.frustumCulled = false; this.disk.visible = false; this.disk.renderOrder = -3; this.near.add(this.disk);
+    const g = new THREE.SphereGeometry(1, 96, 48);
+    this.waves = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(g, mat({ side: THREE.BackSide, blending: ADD, depthTest: false, uniforms: { k: { value: 0 }, tint: { value: new THREE.Vector3() } },
+      vertexShader: 'varying vec3 n,v;void main(){vec4 p=modelMatrix*vec4(position,1.);n=mat3(modelMatrix)*normal;v=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
+      fragmentShader: 'uniform float k;uniform vec3 tint;varying vec3 n,v;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(tint*(.02+pow(f,7.))*k,1.);}' }));
+      m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.renderOrder = -2; this.near.add(m); return m; });
+  }
+  setDay(count, colors) { const m = Math.max(...count, 1), a = this.dayTex.image.data; count.forEach((c, i) => a.set([...colors[i].map(v => v * 255), c / m * 255], i * 4)); this.dayTex.needsUpdate = true; }
+  drawNews(cam) {
+    const N = this.news, e = sub(this.cat.by.earth.pos, cam), at = (m, R) => m.matrix.makeScale(R / U, R / U, R / U).setPosition(e[0] / U, e[1] / U, e[2] / U), d = len(e);
+    this.disk.visible = !!N?.day; if (N?.day) { const R = N.day.a0 * 299792458, u = this.disk.material.uniforms; u.a0.value = N.day.a0; u.a1.value = N.day.a1; u.k.value = .5 * smooth(.1 * AU, 4 * AU, d) * (1 - smooth(40 * R, 400 * R, d)); at(this.disk, R); }
+    this.waves.forEach((m, i) => { const w = N?.waves[i]; m.visible = !!w && w.R > 0; if (!m.visible) return; at(m, w.R); m.material.uniforms.tint.value.set(...w.color); m.material.uniforms.k.value = (w.on ? 1.1 : .3) * (1 - smooth(60 * w.R, 600 * w.R, d)); m.material.side = d < w.R ? THREE.BackSide : THREE.FrontSide; });
+  }
+
+  render(cam, q, jd, target) {
     const { ppr, cat } = this, dSun = len(cam), dGC = len(sub(cam, GC)), toGC = Math.min(dSun, dGC), px = ppr * this.dpr, V3 = (v, a, s) => v.set(a[0] / s, a[1] / s, a[2] / s);
     this.cam.quaternion.copy(q); this.cam.updateMatrixWorld(); const neg = mul(cam, -1);
     // Belichtung: helle nahe Scheiben überstrahlen schwache Hintergründe
@@ -300,7 +325,7 @@ export class Universe {
     if (this.deep) { const u = this.deep.material.uniforms, k = smooth(40 * MPC, 500 * MPC, dSun); V3(u.off.value, neg, MPC); u.dpr.value = this.dpr; u.k.value = k * (1. - .72 * smooth(3000 * MPC, 30000 * MPC, dSun)); u.view.value = Math.max(dSun / MPC, 500); this.deep.visible = k > .001; }
     const ek = smooth(2500 * MPC, 14000 * MPC, dSun), isIn = dSun < EDGE; this.edge.forEach((e, i) => { const u = e.material.uniforms; e.visible = ek > .001 && !!u.map.value && !(i === 1 && isIn); u.k.value = ek * (i ? 1 : .8); u.inside.value = isIn ? 1 : 0; e.matrix.makeBasis(new THREE.Vector3(...GX), new THREE.Vector3(...GZ), new THREE.Vector3(...mul(GY, -1))).setPosition(...mul(neg, 1 / MPC)); });
     { const u = this.oort.material.uniforms, k = smooth(1500 * AU, 20000 * AU, dSun) * (1 - smooth(4 * LY, 25 * LY, dSun)); u.k.value = k * .36; u.dpr.value = this.dpr; V3(u.off.value, neg, AU); this.oort.visible = k > .001; }
-    { const k = smooth(25 * LY, 160 * LY, dSun) * (1 - smooth(8000 * LY, 40000 * LY, dSun)), R = cat.by.radio.r / PC; this.radio.visible = k > .001; this.radio.material.uniforms.k.value = k; this.radio.matrixAutoUpdate = false; this.radio.matrix.makeScale(R, R, R).setPosition(...mul(neg, 1 / PC)); }
+    { const k = smooth(25 * LY, 160 * LY, dSun) * (1 - smooth(8000 * LY, 40000 * LY, dSun)), R = cat.by.radio.r / PC; this.radio.visible = k > .001 && !this.news?.waves.length; this.radio.material.uniforms.k.value = k; this.radio.matrixAutoUpdate = false; this.radio.matrix.makeScale(R, R, R).setPosition(...mul(neg, 1 / PC)); }
     // Asteroiden
     const nearSolar = dSun < 5000 * AU;
     if (this.ast) { let k = 1 - smooth(300 * AU, 2500 * AU, dSun); for (const o of this.orb) if (o.kind === 'Planet') k *= smooth(o.r * 60, .25 * AU, len(sub(cam, o.pos))); const u = this.ast.material.uniforms; k *= 1 - .84 * smooth(6 * AU, 90 * AU, dSun); this.ast.visible = k > .01; u.k.value = k; u.dpr.value = this.dpr; u.t.value = jd - EPOCH; V3(u.off.value, neg, AU); }
@@ -311,7 +336,7 @@ export class Universe {
       m.visible = disc > .25;
       if (m.visible) {
         const [ax, ay, az] = bodyAxes(o, jd), R = o.r / U; m.matrix.makeBasis(x.set(...ax).multiplyScalar(R), y.set(...ay).multiplyScalar(R * (o.flat || 1)), z.set(...az).multiplyScalar(R)).setPosition(rel[0] / U, rel[1] / U, rel[2] / U);
-        const s = norm(mul(o.pos, -1)); m.material.uniforms.sun.value.set(...s); m.material.uniforms.spin.value = clock * 2e-5;
+        const s = norm(mul(o.pos, -1)); m.material.uniforms.sun.value.set(...s); m.material.uniforms.spin.value = cloudDrift(jd);
         if (b.halo) b.halo.matrix.copy(m.matrix).scale(x.set(1.04, 1.04, 1.04));
         if (b.ring) { b.ring.matrix.copy(m.matrix).scale(x.set(1, 1 / o.flat, 1)); b.ring.material.uniforms.c.value.set(rel[0] / U, rel[1] / U, rel[2] / U); b.ring.material.uniforms.R.value = R; }
       }
@@ -330,6 +355,7 @@ export class Universe {
       this.bp.set([rel[0] / U, rel[1] / U, rel[2] / U], i * 3); this.bc.set([c[0] * a, c[1] * a, c[2] * a, a > .01 ? (planet ? 4 : o.probe ? 3 : 2.6) : 0], i * 4);
     });
     this.beacons.visible = nearSolar || dSun < 20000 * AU; this.beacons.geometry.attributes.position.needsUpdate = this.beacons.geometry.attributes.color.needsUpdate = true; this.beacons.material.uniforms.dpr.value = this.dpr;
+    this.drawNews(cam);
     if (nearSolar) this.drawOrbits(cam, target); else this.lines.visible = false;
     const r = this.r; r.clear(); r.render(this.far, this.cam); r.clearDepth(); r.render(this.mid, this.cam); r.clearDepth(); r.render(this.near, this.cam);
   }

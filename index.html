@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Wie klein wir sind</title>
-<meta name="claude:search" content="Interaktive 3D-Reise durch das Universum im wahren Maßstab, auf Deutsch. Man fliegt selbst oder folgt einer geführten Tour von der Erde über Planeten, Sterne und Milchstraße bis zum Rand des beobachtbaren Universums. Dunkler Weltraum im Vollbild mit Größenleiter und Entfernungsanzeige. Auch: Weltraumsimulator, Planetarium, Maßstab des Universums, Powers of Ten, scale of the universe, space explorer.">
+<meta name="claude:search" content="Interaktive 3D-Reise durch das Universum im wahren Maßstab, auf Deutsch. Man fliegt selbst oder folgt einer geführten Tour von der Erde über Planeten, Sterne und Milchstraße bis zum Rand des beobachtbaren Universums. Nachrichten des Tages und historische Sendungen laufen als Lichtwellen ins All. Dunkler Weltraum im Vollbild mit Größenleiter und Entfernungsanzeige. Auch: Weltraumsimulator, Planetarium, Maßstab des Universums, Powers of Ten, scale of the universe, space explorer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%2384c2ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
@@ -17,6 +17,7 @@
   <button id="home" title="Zurück zur Erde">Wie klein wir sind</button>
   <nav>
     <button id="tourBtn">Tour</button>
+    <button id="newsBtn" aria-pressed="false">Nachrichten</button>
     <button id="goalsBtn" aria-expanded="false">Ziele</button>
     <button id="helpBtn" aria-expanded="false">Hilfe &amp; Quellen</button>
   </nav>
@@ -47,6 +48,23 @@
 <section id="card" hidden>
   <button class="x" id="cardX" aria-label="Infokarte schließen">×</button>
   <span id="cKind"></span><h2 id="cName"></h2><p id="cText"></p><dl id="cFacts"></dl>
+</section>
+
+<section id="news" hidden>
+  <button class="x" id="nX" aria-label="Nachrichten schließen">×</button>
+  <h2>Nachrichten ins All</h2>
+  <div class="seg" role="group" aria-label="Zeitraum"><button id="nToday" aria-pressed="true">Heute</button><button id="nHist" aria-pressed="false">Geschichte</button><button id="nOwn" aria-pressed="false">Eigene</button></div>
+  <form id="nForm" hidden>
+    <label for="nText">Deine Nachricht</label>
+    <textarea id="nText" maxlength="140" rows="3" placeholder="Hallo, hier ist die Erde." required></textarea>
+    <label for="nTo">Empfänger</label>
+    <select id="nTo"></select>
+    <button class="main">Ins All senden</button>
+  </form>
+  <div id="nSel"><h3 id="nTitle"></h3><p id="nNow"></p><ol id="nWay"></ol><button id="nRide" class="main">Mit der Welle reisen</button><button id="nDel" hidden>Nachricht löschen</button></div>
+  <p id="nInfo"></p>
+  <div id="nList"></div>
+  <p class="note" id="nNote"></p>
 </section>
 
 <section id="tour" hidden>
@@ -82,6 +100,7 @@
   <h2>Was ist echt, was ist Modell?</h2>
   <p><b>Gemessen:</b> Bahnen von Planeten, Monden und Sonden, 8.536 Asteroiden und Kuipergürtel-Objekte, 65.881 Sterne, 44.130 Galaxien der näheren Umgebung sowie 60.000 ferne Galaxien und 22.791 Quasare. Die Keilform der fernen Galaxien entsteht, weil die SDSS-Durchmusterung nur diesen Teil des Himmels vermessen hat. Auch dazwischen ist das All voller Galaxien.</p>
   <p><b>Modelliert:</b> Die Milchstraße von außen folgt einer NASA-Illustration, denn von außen fotografiert hat sie niemand. Die Formen der Nachbargalaxien sind nachgebildet, Lage, Größe und Neigung stimmen. Die Oortsche Wolke ist eine Theorie. Monde ohne eigene Karte tragen eine eingefärbte Mondoberfläche.</p>
+  <p><b>Nachrichten:</b> Die Meldungen des Tages, ihre Uhrzeiten und Farben kommen aus dem Projekt Weltstimmung, das weltweite Online-Nachrichten auswertet. Dargestellt ist, wie weit eine Sendung gekommen wäre, die im Moment der Meldung startet. Fernsehsignale werden mit der Entfernung rasch schwächer: Mit unserer eigenen Technik wären sie schon nach wenigen Lichtjahren kaum noch zu empfangen. Eigene Nachrichten werden nicht wirklich gefunkt. Sie bleiben in diesem Browser gespeichert und zeigen, wie weit ein echtes Signal seit dem Absenden gekommen wäre.</p>
   <p><b>Vereinfacht:</b> Sehr große Entfernungen sind heutige (mitbewegte) Entfernungen. Weil sich das All ausdehnt, sind sie größer als die Laufzeit des Lichts in Lichtjahren. Planetenstellungen gelten gut für einige Jahrzehnte um heute, Mondstellungen für einige Wochen. Leuchtpunkte zeigen, wo etwas ist, wenn es selbst zu klein zum Sehen wäre.</p>
   <h2>Quellen</h2>
   <ul id="src"></ul>

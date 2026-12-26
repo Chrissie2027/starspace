@@ -141,6 +141,8 @@ export function updateSolar(cat, jd) {
     o.pos = add(base, p);
   }
 }
+// Wolken drehen mit der Erde und ziehen im Westwind (rund 10 m/s) langsam nach Osten voraus. Anteil einer Umdrehung.
+export const cloudDrift = jd => ((jd - EPOCH) * .0216 % 1 + 1) % 1;
 // Achsen des Körpers in der Welt: [Nullmeridian, Pol, -90°O]
 export function bodyAxes(o, jd) {
   const [ra, dec, w0, wd] = o.pole || [0, 90, 0, 20], W = ((w0 + wd * (jd - 2451545)) % 360) * D2R;
